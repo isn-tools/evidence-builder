@@ -347,7 +347,7 @@
 
   // ---------- RENDER: STEP 4 (TRAY / DAYS / CATEGORIES / PHOTOS) ----------
   const selected = new Set();            // foto terpilih di tray (tidak disimpan)
-  const PALETTE = ['#2563eb', '#f59e0b', '#16a34a', '#db2777', '#7c3aed', '#0891b2', '#ea580c', '#65a30d', '#e11d48', '#0d9488'];
+  const PALETTE = ['#0f766e', '#d97706', '#65a30d', '#db2777', '#7c3aed', '#0891b2', '#ea580c', '#64748b', '#e11d48', '#a16207'];
   function catColor(name) {
     const i = DEFAULT_CATS.findIndex(c => norm(c[0]) === norm(name));
     if (i >= 0) return PALETTE[i];
@@ -879,11 +879,11 @@
       { k: 'total', t: 'Jumlah (Rp)', w: 70, a: 'r' }, { k: 'foto', t: 'Foto', w: 30, a: 'c' }, { k: 'st', t: 'Status', w: 57, a: 'c' },
     ];
     const FS = 8, LH = 10, PADX = 3, PADY = 4;
-    const black = rgb(0, 0, 0), white = rgb(1, 1, 1), grid = rgb(0.8, 0.8, 0.86);
-    const head = rgb(0.17, 0.2, 0.36), zebra = rgb(0.97, 0.97, 0.98), totalFill = rgb(0.92, 0.93, 0.96);
+    const black = rgb(0, 0, 0), white = rgb(1, 1, 1), grid = rgb(0.76, 0.82, 0.8);
+    const head = rgb(0.07, 0.37, 0.34), zebra = rgb(0.965, 0.98, 0.975), totalFill = rgb(0.9, 0.95, 0.94);
     const red = rgb(0.73, 0.11, 0.11), green = rgb(0.08, 0.5, 0.24);
     const redBg = rgb(1, 0.89, 0.89), greenBg = rgb(0.86, 0.99, 0.91), greyBg = rgb(0.93, 0.94, 0.96);
-    const accent = rgb(0.17, 0.2, 0.36);
+    const accent = rgb(0.06, 0.46, 0.43);
     let page, y;
     const center = (txt, font, size) => page.drawText(txt, { x: (W - font.widthOfTextAtSize(txt, size)) / 2, y, size, font, color: black });
 
@@ -1071,7 +1071,7 @@
       // tabel: cols [{w (pt), align}], rows [{cells:[{text,bold,color,fill}], header, fill, bold}]
       table(cols, rows) {
         const grid = cols.map(c => `<w:gridCol w:w="${Math.round(c.w * 20)}"/>`).join('');
-        const b = (s) => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="BFC3D0"/>`;
+        const b = (s) => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="C2D1CC"/>`;
         let x = `<w:tbl><w:tblPr><w:tblW w:w="${Math.round(cols.reduce((a, c) => a + c.w, 0) * 20)}" w:type="dxa"/><w:jc w:val="center"/>`
           + `<w:tblBorders>${b('top')}${b('left')}${b('bottom')}${b('right')}${b('insideH')}${b('insideV')}</w:tblBorders>`
           + `<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="50" w:type="dxa"/><w:left w:w="70" w:type="dxa"/><w:bottom w:w="50" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${grid}</w:tblGrid>`;
@@ -1141,19 +1141,19 @@
     const range = S.days.length > 1 ? `${fmtDate(S.days[0].date)} s.d. ${fmtDate(S.days[S.days.length - 1].date)}` : fmtDate(S.days[0] && S.days[0].date);
     dx.para(dx.run(range + (S.meta.lokasi ? ' · ' + S.meta.lokasi.split(',')[0] : ''), { size: 9 }), { align: 'center', after: 14 });
     const cols = [{ w: 22, align: 'center' }, { w: 118 }, { w: 72 }, { w: 50, align: 'right' }, { w: 64, align: 'right' }, { w: 70, align: 'right' }, { w: 30, align: 'center' }, { w: 57, align: 'center' }];
-    const rows = [{ header: true, bold: true, fill: '2C335C', color: 'FFFFFF', cells: ['No', 'Uraian', 'Kategori Evidence', 'Volume', 'Harga Satuan (Rp)', 'Jumlah (Rp)', 'Foto', 'Status'].map(text => ({ text })) }];
+    const rows = [{ header: true, bold: true, fill: '115E56', color: 'FFFFFF', cells: ['No', 'Uraian', 'Kategori Evidence', 'Volume', 'Harga Satuan (Rp)', 'Jumlah (Rp)', 'Foto', 'Status'].map(text => ({ text })) }];
     st.items.forEach((it, i) => {
       const e = evidenceFor(it.cat);
       const status = !it.cat ? 'Tanpa foto' : e.count ? `Ada (H${e.days.join(',')})` : 'Belum ada';
       rows.push({
-        fill: i % 2 ? 'F7F7FA' : null, cells: [
+        fill: i % 2 ? 'F6FAF9' : null, cells: [
           { text: i + 1 }, { text: it.item }, { text: it.cat || '-' }, { text: `${(+it.qty || 0).toLocaleString('id-ID')} ${it.unit || ''}`.trim() },
           { text: rupiah(it.price) }, { text: rupiah(itemTotal(it)) }, { text: it.cat ? e.count : '-' },
           { text: status, bold: true, color: !it.cat ? null : e.count ? '15803D' : 'B91C1C', fill: !it.cat ? null : e.count ? 'DCFCE7' : 'FEE2E2' },
         ],
       });
     });
-    rows.push({ bold: true, fill: 'EBEDF5', cells: [{ text: '' }, { text: 'TOTAL' }, { text: '' }, { text: '' }, { text: '' }, { text: rupiah(st.total) }, { text: st.items.reduce((a, it) => a + (it.cat ? evidenceFor(it.cat).count : 0), 0) }, { text: '' }] });
+    rows.push({ bold: true, fill: 'E6F2EF', cells: [{ text: '' }, { text: 'TOTAL' }, { text: '' }, { text: '' }, { text: '' }, { text: rupiah(st.total) }, { text: st.items.reduce((a, it) => a + (it.cat ? evidenceFor(it.cat).count : 0), 0) }, { text: '' }] });
     dx.table(cols, rows);
     dx.para(dx.run('Catatan:', { bold: true, size: 8.5 }), { before: 12, after: 2 });
     [`Jumlah item: ${st.items.length}. Item terkait kategori foto: ${st.linked.length}. Item tanpa evidence foto: ${st.missing.length}.`,
