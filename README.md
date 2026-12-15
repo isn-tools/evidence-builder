@@ -23,9 +23,11 @@ Gunakan Google Chrome atau Microsoft Edge versi terbaru. Tidak perlu login dan t
 4. **Foto Evidence:** upload foto ke tiap kategori (Meeting, Snack Pagi, Makan Siang, Snack Sore, Makan Malam, Mobil, Kamar; bisa ditambah/diganti).
    - Tanggal & jam watermark terisi otomatis dan bisa diubah per foto.
    - **Jam tidak boleh sama pada tanggal yang sama.** Foto yang bentrok ditandai merah dan harus diperbaiki dulu.
-5. **Lampiran & Generate:** upload Daftar Hadir / lampiran lain (opsional), lalu klik **Generate PDF**.
+5. **Lampiran & Generate:** upload Daftar Hadir / lampiran lain (opsional), lalu klik **Generate PDF** atau **Generate Word**.
+   - **Word (.docx)** cocok kalau dokumen masih perlu dikoreksi: tabel ringkasan budget bisa diedit langsung, foto bisa dihapus/dipindah.
+     Halaman Nota Dinas, Plan Budget, dan Daftar Hadir masuk sebagai gambar.
 
-**Urutan isi PDF:** Nota Dinas → Plan Budget → Ringkasan Plan Budget vs Evidence → foto evidence per hari & kategori → Daftar Hadir → lampiran lain.
+**Urutan isi dokumen:** Nota Dinas → Plan Budget → Ringkasan Plan Budget vs Evidence → foto evidence per hari & kategori → Daftar Hadir → lampiran lain.
 
 Tombol **Download foto ber-watermark (.zip)** menyimpan semua foto yang sudah diberi watermark, dikelompokkan per hari dan kategori.
 
@@ -41,4 +43,4 @@ Klik **Code → Download ZIP** di halaman repo ini, extract, lalu dobel-klik `in
 
 ## Teknis
 
-HTML + JavaScript murni, tanpa server dan tanpa database. Pembuatan PDF memakai [pdf-lib](https://github.com/Hopding/pdf-lib) (MIT License), disertakan di folder `lib/`.
+HTML + JavaScript murni, tanpa server dan tanpa database. Pembuatan PDF memakai [pdf-lib](https://github.com/Hopding/pdf-lib) (MIT License); untuk Word, halaman PDF diubah menjadi gambar dengan [pdf.js](https://github.com/mozilla/pdf.js) (Apache-2.0). Keduanya disertakan di folder `lib/`.

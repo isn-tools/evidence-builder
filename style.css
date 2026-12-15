@@ -48,6 +48,8 @@ button { font: inherit; padding: 8px 15px; border-radius: 7px; border: 1px solid
 button:hover { background: #f6f7fb; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 button.primary:hover { background: #4338ca; }
+button.word { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+button.word:hover { background: var(--accent-soft); }
 button.ghost { background: transparent; }
 button.danger { color: var(--danger); border-color: #f3caca; }
 button.danger:hover { background: #fef2f2; }

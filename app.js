@@ -692,9 +692,7 @@
   }
 
   async function generate() {
-    const errs = renderValidation();
-    if (errs.length) { alert('Masih ada jam foto yang bentrok/kosong. Perbaiki dulu di langkah 4.\n\n' + errs.slice(0, 5).join('\n')); goStep(4); return; }
-    if (!countPhotos() && !confirm('Belum ada foto evidence. Tetap generate?')) return;
+    if (!checkBeforeGenerate()) return;
     const btn = $('#btnGenerate'); btn.disabled = true;
     const prog = (t) => { $('#progress').textContent = t; };
     try {
@@ -738,6 +736,231 @@
     download(MiniZip.makeZip(files), 'foto-evidence-watermark.zip');
     $('#progress').textContent = `ZIP berisi ${files.length} foto siap.`;
   }
+  // ---------- WORD (.docx) GENERATION ----------
+  // Tata letak sama dengan PDF (satuan point), A4 dengan margin yang sama.
+  const loadScript = (src) => new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Gagal memuat ' + src));
+    document.head.appendChild(s);
+  });
+  let pdfjsReady = null;
+  function ensurePdfJs() {
+    // worker dimuat sebagai <script> biasa → pdf.js berjalan di main thread (aman juga saat dibuka via file://)
+    if (!pdfjsReady) pdfjsReady = loadScript('lib/pdf.worker.min.js').then(() => loadScript('lib/pdf.min.js'))
+      .then(() => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js'; });
+    return pdfjsReady;
+  }
+  // File lampiran (PDF / gambar) → daftar gambar JPEG per halaman
+  async function fileToImages(f, prog) {
+    if (f.type !== 'application/pdf') {
+      const r = await resizeToJpeg(f.blob, 2200, 0.88);
+      return [{ bytes: new Uint8Array(await r.blob.arrayBuffer()), w: r.w, h: r.h }];
+    }
+    await ensurePdfJs();
+    const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await f.blob.arrayBuffer()), isEvalSupported: false }).promise;
+    const pages = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      prog && prog(`Mengubah ${f.name} halaman ${i}/${pdf.numPages}…`);
+      const page = await pdf.getPage(i);
+      const vp = page.getViewport({ scale: 2 });
+      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: x, viewport: vp }).promise;
+      pages.push({ bytes: new Uint8Array(await (await canvasToBlob(c, 'image/jpeg', 0.85)).arrayBuffer()), w: c.width, h: c.height });
+      page.cleanup();
+    }
+    await pdf.destroy();
+    return pages;
+  }
+
+  function DocxWriter() {
+    const xe = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const EMU = 12700; // per point
+    const media = []; const body = [];
+    let started = false;
+    const self = {
+      xe, body, media,
+      // run teks
+      run(text, o = {}) {
+        const rp = (o.bold ? '<w:b/>' : '') + (o.color ? `<w:color w:val="${o.color}"/>` : '') + (o.size ? `<w:sz w:val="${Math.round(o.size * 2)}"/><w:szCs w:val="${Math.round(o.size * 2)}"/>` : '');
+        return `<w:r>${rp ? `<w:rPr>${rp}</w:rPr>` : ''}<w:t xml:space="preserve">${xe(text)}</w:t></w:r>`;
+      },
+      para(runs, o = {}) {
+        const pp = (o.pageBreak && started ? '<w:pageBreakBefore/>' : '') + (o.keepNext ? '<w:keepNext/>' : '') + (o.keepLines ? '<w:keepLines/>' : '')
+          + `<w:spacing w:before="${Math.round((o.before || 0) * 20)}" w:after="${Math.round((o.after || 0) * 20)}" w:line="240" w:lineRule="auto"/>`
+          + (o.indent ? `<w:ind w:left="${o.indent * 20}" w:hanging="${o.indent * 20}"/>` : '')
+          + (o.align ? `<w:jc w:val="${o.align}"/>` : '');
+        body.push(`<w:p><w:pPr>${pp}</w:pPr>${Array.isArray(runs) ? runs.join('') : runs}</w:p>`);
+        started = true;
+      },
+      // gambar inline, ukuran dalam point
+      image(bytes, wPt, hPt) {
+        const n = media.length + 1, rid = 'rIdImg' + n;
+        media.push({ name: `media/image${n}.jpg`, rid, data: bytes });
+        const cx = Math.round(wPt * EMU), cy = Math.round(hPt * EMU);
+        return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Gambar ${n}"/>`
+          + `<wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>`
+          + `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">`
+          + `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="image${n}.jpg"/><pic:cNvPicPr/></pic:nvPicPr>`
+          + `<pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+          + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>`
+          + `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+      },
+      // tabel: cols [{w (pt), align}], rows [{cells:[{text,bold,color,fill}], header, fill, bold}]
+      table(cols, rows) {
+        const grid = cols.map(c => `<w:gridCol w:w="${Math.round(c.w * 20)}"/>`).join('');
+        const b = (s) => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="BFC3D0"/>`;
+        let x = `<w:tbl><w:tblPr><w:tblW w:w="${Math.round(cols.reduce((a, c) => a + c.w, 0) * 20)}" w:type="dxa"/><w:jc w:val="center"/>`
+          + `<w:tblBorders>${b('top')}${b('left')}${b('bottom')}${b('right')}${b('insideH')}${b('insideV')}</w:tblBorders>`
+          + `<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="50" w:type="dxa"/><w:left w:w="70" w:type="dxa"/><w:bottom w:w="50" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${grid}</w:tblGrid>`;
+        rows.forEach(r => {
+          x += `<w:tr><w:trPr><w:cantSplit/>${r.header ? '<w:tblHeader/>' : ''}</w:trPr>`;
+          r.cells.forEach((c, i) => {
+            const fill = c.fill || r.fill;
+            x += `<w:tc><w:tcPr><w:tcW w:w="${Math.round(cols[i].w * 20)}" w:type="dxa"/>${fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>` : ''}<w:vAlign w:val="center"/></w:tcPr>`
+              + `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="${cols[i].align || 'left'}"/></w:pPr>`
+              + self.run(c.text, { bold: c.bold || r.bold, color: c.color || r.color, size: 8.5 }) + `</w:p></w:tc>`;
+          });
+          x += '</w:tr>';
+        });
+        body.push(x + '</w:tbl>');
+        started = true;
+      },
+      build(title) {
+        const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
+        const sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1080" w:right="1120" w:bottom="960" w:left="1120" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>';
+        const enc = new TextEncoder();
+        const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body.join('')}${sect}</w:body></w:document>`;
+        const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`
+          + `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="id-ID"/></w:rPr></w:rPrDefault>`
+          + `<w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>`
+          + `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>`;
+        const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
+          + `<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`
+          + media.map(m => `<Relationship Id="${m.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${m.name}"/>`).join('')
+          + `</Relationships>`;
+        const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`
+          + `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/>`
+          + `<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>`
+          + `<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>`
+          + `<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`;
+        const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
+          + `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>`
+          + `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
+        const core = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${xe(title)}</dc:title><dc:creator>Evidence Builder</dc:creator></cp:coreProperties>`;
+        return MiniZip.makeZip([
+          { name: '[Content_Types].xml', data: enc.encode(ct) },
+          { name: '_rels/.rels', data: enc.encode(rootRels) },
+          { name: 'docProps/core.xml', data: enc.encode(core) },
+          { name: 'word/document.xml', data: enc.encode(doc) },
+          { name: 'word/styles.xml', data: enc.encode(styles) },
+          { name: 'word/_rels/document.xml.rels', data: enc.encode(rels) },
+          ...media.map(m => ({ name: 'word/' + m.name, data: m.data })),
+        ]);
+      },
+    };
+    return self;
+  }
+
+  const CW_PT = A4[0] - 112, CH_PT = A4[1] - 54 - 48 - 16; // area isi halaman (pt)
+
+  async function docxAttachments(dx, list, prog) {
+    for (const f of list) {
+      for (const pg of await fileToImages(f, prog)) {
+        const k = Math.min(CW_PT / pg.w, CH_PT / pg.h);
+        dx.para(dx.image(pg.bytes, pg.w * k, pg.h * k), { align: 'center', pageBreak: true });
+      }
+    }
+  }
+  function docxBudgetSummary(dx) {
+    const st = budgetStats();
+    dx.para(dx.run('Ringkasan Plan Budget vs Evidence', { bold: true, size: 14 }), { align: 'center', pageBreak: true, after: 4 });
+    if (S.meta.title) dx.para(dx.run(S.meta.title, { size: 9.5 }), { align: 'center' });
+    const range = S.days.length > 1 ? `${fmtDate(S.days[0].date)} s.d. ${fmtDate(S.days[S.days.length - 1].date)}` : fmtDate(S.days[0] && S.days[0].date);
+    dx.para(dx.run(range + (S.meta.lokasi ? ' · ' + S.meta.lokasi.split(',')[0] : ''), { size: 9 }), { align: 'center', after: 14 });
+    const cols = [{ w: 22, align: 'center' }, { w: 118 }, { w: 72 }, { w: 50, align: 'right' }, { w: 64, align: 'right' }, { w: 70, align: 'right' }, { w: 30, align: 'center' }, { w: 57, align: 'center' }];
+    const rows = [{ header: true, bold: true, fill: '2C335C', color: 'FFFFFF', cells: ['No', 'Uraian', 'Kategori Evidence', 'Volume', 'Harga Satuan (Rp)', 'Jumlah (Rp)', 'Foto', 'Status'].map(text => ({ text })) }];
+    st.items.forEach((it, i) => {
+      const e = evidenceFor(it.cat);
+      const status = !it.cat ? 'Tanpa foto' : e.count ? `Ada (H${e.days.join(',')})` : 'Belum ada';
+      rows.push({
+        fill: i % 2 ? 'F7F7FA' : null, cells: [
+          { text: i + 1 }, { text: it.item }, { text: it.cat || '-' }, { text: `${(+it.qty || 0).toLocaleString('id-ID')} ${it.unit || ''}`.trim() },
+          { text: rupiah(it.price) }, { text: rupiah(itemTotal(it)) }, { text: it.cat ? e.count : '-' },
+          { text: status, bold: true, color: !it.cat ? null : e.count ? '15803D' : 'B91C1C', fill: !it.cat ? null : e.count ? 'DCFCE7' : 'FEE2E2' },
+        ],
+      });
+    });
+    rows.push({ bold: true, fill: 'EBEDF5', cells: [{ text: '' }, { text: 'TOTAL' }, { text: '' }, { text: '' }, { text: '' }, { text: rupiah(st.total) }, { text: st.items.reduce((a, it) => a + (it.cat ? evidenceFor(it.cat).count : 0), 0) }, { text: '' }] });
+    dx.table(cols, rows);
+    dx.para(dx.run('Catatan:', { bold: true, size: 8.5 }), { before: 12, after: 2 });
+    [`Jumlah item: ${st.items.length}. Item terkait kategori foto: ${st.linked.length}. Item tanpa evidence foto: ${st.missing.length}.`,
+      'Kolom Foto = jumlah foto evidence pada kategori terkait di seluruh hari; H1, H2, ... = hari kegiatan yang memiliki foto.',
+      'Setiap foto diberi watermark tanggal & jam pengambilan; jam tidak ada yang sama pada tanggal yang sama.']
+      .forEach(n => dx.para(dx.run('• ' + n, { size: 8.5 }), { after: 1 }));
+    if (st.missing.length) dx.para(dx.run('• Belum ada foto untuk: ' + st.missing.map(m => m.item).join('; ') + '.', { size: 8.5, bold: true, color: 'B91C1C' }));
+  }
+  async function docxEvidence(dx, prog) {
+    const GAP = 8, q = +S.quality;
+    dx.para(dx.run(S.meta.title || 'Evidence Kegiatan', { bold: true, size: 15 }), { align: 'center', pageBreak: true, after: 4 });
+    if (S.meta.lokasi) dx.para(dx.run(S.meta.lokasi, { size: 9.5 }), { align: 'center' });
+    const total = countPhotos(); let done = 0, firstDay = true;
+    for (let di = 0; di < S.days.length; di++) {
+      const day = S.days[di], cats = day.cats.filter(c => c.photos.length);
+      if (!cats.length) continue;
+      dx.para(dx.run(`${S.meta.dayPrefix || 'Day'} ${di + 1} – ${fmtDate(day.date)}`, { bold: true, size: 11.5 }),
+        { align: 'center', pageBreak: !firstDay, before: firstDay ? 22 : 0, after: 10, keepNext: true });
+      firstDay = false;
+      for (let ci = 0; ci < cats.length; ci++) {
+        const cat = cats[ci], n = cat.photos.length;
+        const colSetting = cat.cols || S.defaultCols;
+        const cols = colSetting === 'auto' || !colSetting ? (n % 3 === 0 ? 3 : 2) : +colSetting;
+        dx.para(dx.run(`${ci + 1}.   ${cat.name}`, { bold: true, size: 10.5 }), { keepNext: true, before: 4, after: 4 });
+        for (let i = 0; i < n; i += cols) {
+          const row = cat.photos.slice(i, i + cols);
+          const asp = row.map(p => p.w / p.h), sumA = asp.reduce((a, b) => a + b, 0);
+          const slots = Math.max(row.length, cols), effA = sumA / row.length * slots;
+          const rowH = Math.min((CW_PT - 6 - GAP * (slots - 1)) / effA, CH_PT - 60);
+          const runs = [];
+          for (let k = 0; k < row.length; k++) {
+            const r = await renderWatermarked(row[k], day.date, PDF_PX, q);
+            if (k) runs.push(`<w:r><w:rPr><w:sz w:val="${GAP * 2}"/></w:rPr><w:t xml:space="preserve">  </w:t></w:r>`);
+            runs.push(dx.image(r.bytes, rowH * r.w / r.h, rowH));
+            prog(`Memasang foto ${++done}/${total}…`);
+          }
+          dx.para(runs, { align: 'center', after: 8, keepLines: true });
+        }
+      }
+    }
+  }
+  function checkBeforeGenerate() {
+    const errs = renderValidation();
+    if (errs.length) { alert('Masih ada jam foto yang bentrok/kosong. Perbaiki dulu di langkah 4.\n\n' + errs.slice(0, 5).join('\n')); goStep(4); return false; }
+    if (!countPhotos() && !confirm('Belum ada foto evidence. Tetap generate?')) return false;
+    return true;
+  }
+  async function generateWord() {
+    if (!checkBeforeGenerate()) return;
+    const btn = $('#btnWord'); btn.disabled = true;
+    const prog = (t) => { $('#progress').textContent = t; };
+    try {
+      const dx = DocxWriter();
+      prog('Memproses Nota Dinas…'); await docxAttachments(dx, S.files.notaDinas, prog);
+      if (S.includeBudget) { prog('Memproses Plan Budget…'); await docxAttachments(dx, S.files.budget, prog); }
+      if (S.includeBudgetSummary && S.budgetItems.length) docxBudgetSummary(dx);
+      await docxEvidence(dx, prog);
+      prog('Memproses lampiran…');
+      await docxAttachments(dx, S.files.daftarHadir, prog);
+      await docxAttachments(dx, S.files.lampiran, prog);
+      prog('Menyimpan Word…');
+      const blob = dx.build(S.meta.title || 'Evidence');
+      const name = (S.meta.title || 'Evidence').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.docx';
+      download(new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), name);
+      prog(`Selesai: ${name} (${(blob.size / 1048576).toFixed(1)} MB, ${dx.media.length} gambar)`);
+    } catch (e) {
+      console.error(e); prog(''); alert('Gagal membuat Word: ' + e.message);
+    } finally { btn.disabled = false; }
+  }
+
   function download(blob, name) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
@@ -760,6 +983,7 @@
     $('#includeBudgetSummary').onchange = e => { S.includeBudgetSummary = e.target.checked; save(); };
     renderBudget();
     $('#btnGenerate').onclick = generate;
+    $('#btnWord').onclick = generateWord;
     $('#btnZip').onclick = downloadZip;
     $('#btnReset').onclick = async () => {
       if (!confirm('Hapus semua data (info, file, foto) dan mulai dari awal?')) return;
