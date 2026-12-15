@@ -33,8 +33,9 @@ main { max-width: 1100px; margin: 22px auto; padding: 0 16px 60px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
 .panel-head h2 { margin: 0; }
 .hidden { display: none; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; margin-bottom: 12px; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 20px; margin-bottom: 12px; }
 .grid2 .full { grid-column: 1 / -1; }
+.grid2 > * { min-width: 0; }
 label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 13px; }
 input, select, textarea { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink); font-weight: 400; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(15, 118, 110, .18); }
@@ -64,7 +65,14 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .drop.small { padding: 10px; margin-top: 10px; }
 .filelist { list-style: none; padding: 0; margin: 12px 0 0; }
 .filelist li { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; }
-.filelist li .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filelist li .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filelist li > :not(.name) { flex-shrink: 0; }
+.filelist li .actions-mini { display: flex; gap: 6px; flex-shrink: 0; }
+@media (max-width: 720px) {
+  .filelist li { flex-wrap: wrap; }
+  .filelist li .name { flex-basis: calc(100% - 60px); }
+  .filelist li .actions-mini { width: 100%; justify-content: flex-end; }
+}
 .filelist li .tag { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: #e8eeec; color: var(--muted); }
 
 /* ---------- days & categories ---------- */
@@ -201,7 +209,7 @@ label.btn { display: inline-flex; flex-direction: row; align-items: center; font
 .hidden { display: none !important; }
 
 @media (max-width: 720px) {
-  .grid2 { grid-template-columns: 1fr; }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
   .topbar { flex-wrap: wrap; gap: 10px; }
   .cat-time { display: none; }
   .menu { width: min(280px, calc(100vw - 48px)); }

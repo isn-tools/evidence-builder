@@ -130,17 +130,30 @@
     return null;
   }
   // Gambar foto + watermark tanggal & jam (sama gayanya dengan contoh evidence)
-  async function renderWatermarked(photo, dateIso, maxPx, q) {
+  const WM_PT = 8.5; // ukuran huruf watermark di dokumen (pt)
+  async function renderWatermarked(photo, dateIso, maxPx, q, dispH) {
     const bmp = await loadBitmap(photo.blob);
-    const k = Math.min(1, maxPx / Math.max(bmp.width, bmp.height));
+    // Semua foto dinormalkan ke resolusi yang sama (foto kecil ikut diperbesar),
+    // supaya watermark selalu tajam dan ukurannya sama di dokumen.
+    const k = maxPx / Math.max(bmp.width, bmp.height);
     const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const x = c.getContext('2d');
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
     x.drawImage(bmp, 0, 0, w, h);
-    const fs = Math.max(14, Math.round(Math.min(w, h) * 0.045));
-    x.font = `600 ${fs}px Calibri, "Segoe UI", Arial, sans-serif`;
-    x.textAlign = 'right'; x.textBaseline = 'alphabetic';
+    // Di dokumen, foto satu baris tingginya sama → ukuran huruf mengikuti tinggi foto
+    // (ukuran tampil sama), dibatasi agar tidak melebihi lebar foto yang sempit.
     const text = wmText(dateIso, photo.time);
+    const font = (s) => `600 ${s}px Calibri, "Segoe UI", Arial, sans-serif`;
+    // dispH = tinggi foto di halaman (pt). Bila diketahui, huruf dikunci ±8.5pt di dokumen
+    // sehingga watermark semua foto berukuran sama, apa pun resolusi/bentuk fotonya.
+    let fs = Math.round(dispH ? WM_PT * h / dispH : h * 0.045);
+    x.font = font(fs);
+    const tw = x.measureText(text).width;
+    if (tw > w * 0.85) fs = Math.floor(fs * (w * 0.85) / tw);
+    fs = Math.max(10, fs);
+    x.font = font(fs);
+    x.textAlign = 'right'; x.textBaseline = 'alphabetic';
     const px = w - fs * 0.9, py = h - fs * 0.7;
     x.shadowColor = 'rgba(0,0,0,.85)'; x.shadowBlur = fs * 0.25; x.shadowOffsetX = 1; x.shadowOffsetY = 1;
     x.fillStyle = '#fff'; x.fillText(text, px, py);
@@ -312,9 +325,10 @@
     arr.forEach((f, i) => {
       const li = document.createElement('li');
       li.innerHTML = `<span class="tag${f.type === 'application/pdf' ? '' : ' img'}">${f.type === 'application/pdf' ? 'PDF' : 'Gambar'}</span><span class="name"></span>
-        <button class="ghost small" data-a="view">Lihat</button><button class="ghost small" data-a="up">↑</button>
-        <button class="ghost small" data-a="down">↓</button><button class="danger small" data-a="del">Hapus</button>`;
+        <span class="actions-mini"><button class="ghost small" data-a="view">Lihat</button><button class="ghost small" data-a="up" aria-label="Naikkan urutan">↑</button>
+        <button class="ghost small" data-a="down" aria-label="Turunkan urutan">↓</button><button class="danger small" data-a="del">Hapus</button></span>`;
       $('.name', li).textContent = f.name;
+      $('.name', li).title = f.name;
       li.onclick = (ev) => {
         const a = ev.target.dataset.a; if (!a) return;
         if (a === 'view') window.open(blobUrl(f), '_blank');
@@ -854,7 +868,7 @@
           const usedW = sumA * rowH + (row.length - 1) * GAP;
           let x = ML + (CW - usedW) / 2;
           for (const p of row) {
-            const r = await renderWatermarked(p, day.date, PDF_PX, q);
+            const r = await renderWatermarked(p, day.date, PDF_PX, q, rowH);
             const img = await out.embedJpg(r.bytes);
             const w = rowH * r.w / r.h;
             page.drawImage(img, { x, y: y - rowH, width: w, height: rowH });
@@ -1185,7 +1199,7 @@
           const rowH = Math.min((CW_PT - 6 - GAP * (slots - 1)) / effA, CH_PT - 60);
           const runs = [];
           for (let k = 0; k < row.length; k++) {
-            const r = await renderWatermarked(row[k], day.date, PDF_PX, q);
+            const r = await renderWatermarked(row[k], day.date, PDF_PX, q, rowH);
             if (k) runs.push(`<w:r><w:rPr><w:sz w:val="${GAP * 2}"/></w:rPr><w:t xml:space="preserve">  </w:t></w:r>`);
             runs.push(dx.image(r.bytes, rowH * r.w / r.h, rowH));
             prog(`Memasang foto ${++done}/${total}…`);
