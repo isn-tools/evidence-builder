@@ -33,6 +33,7 @@
     files: { notaDinas: [], budget: [], daftarHadir: [], lampiran: [] },
     includeBudget: true, timeMode: 'spread', defaultCols: 'auto', quality: '0.8',
     budgetItems: [], includeBudgetSummary: true,
+    inbox: [], generatedAt: null,
     days: [],
   });
   const newCat = (name, start, end) => ({ id: uid(), name, start, end, cols: '', photos: [] });
@@ -74,6 +75,7 @@
     clearTimeout(saveTimer);
     $('#saveStatus').textContent = 'Menyimpan…';
     saveTimer = setTimeout(async () => {
+      updateSteps();
       try { await idb('readwrite', s => s.put(S, 'state')); $('#saveStatus').textContent = 'Tersimpan otomatis'; }
       catch (e) { console.error(e); $('#saveStatus').textContent = 'Gagal menyimpan (penyimpanan browser penuh?)'; }
     }, 400);
@@ -206,11 +208,80 @@
   function renderValidation() {
     const { errors, dupIds } = validate();
     const total = countPhotos();
-    $('#validation').innerHTML = errors.length
-      ? errors.slice(0, 8).map(e => `<div class="msg err">⚠ ${e}</div>`).join('') + (errors.length > 8 ? `<div class="msg err">… dan ${errors.length - 8} masalah lain.</div>` : '')
+    const fixable = dupIds.size > 0;
+    let html = errors.length
+      ? `<div class="msg err"><div class="msg-head"><b>⚠ ${errors.length} masalah jam foto</b>${fixable ? '<button class="small" id="btnFixTimes">Perbaiki otomatis</button>' : ''}</div>`
+        + `<ul>${errors.slice(0, 6).map(e => `<li>${e}</li>`).join('')}${errors.length > 6 ? `<li>… dan ${errors.length - 6} lainnya.</li>` : ''}</ul></div>`
       : (total ? `<div class="msg ok">✓ ${total} foto, semua jam unik per tanggal.</div>` : '');
+    if (S.inbox.length) html += `<div class="msg warn">ℹ ${S.inbox.length} foto belum dikelompokkan dan <b>tidak ikut</b> ke dokumen. Seret ke kategorinya dulu.</div>`;
+    $('#validation').innerHTML = html;
+    const fb = $('#btnFixTimes'); if (fb) fb.onclick = fixConflicts;
     $$('.photo').forEach(el => el.classList.toggle('dup', dupIds.has(el.dataset.id)));
+    updateSteps();
     return errors;
+  }
+  // Isi ulang hanya jam yang bentrok/kosong; foto pertama dengan jam tsb dipertahankan.
+  function fixConflicts() {
+    const seen = new Set(); let n = 0;
+    S.days.forEach(d => d.cats.forEach(c => {
+      const redo = [];
+      c.photos.forEach(p => {
+        const k = d.date + ' ' + p.time;
+        if (!p.time || seen.has(k)) { p.time = ''; redo.push(p); } else seen.add(k);
+      });
+      if (redo.length) { n += redo.length; assignTimes(d, c, redo); redo.forEach(p => seen.add(d.date + ' ' + p.time)); }
+    }));
+    renderDays(); save();
+    toast(n ? `Jam ${n} foto sudah diperbaiki.` : 'Tidak ada jam yang perlu diperbaiki.');
+  }
+
+  // ---------- STEP STATUS (✓) ----------
+  function stepDone(n) {
+    if (n === 1) return !!(S.meta.title && S.meta.start);
+    if (n === 2) return S.files.notaDinas.length > 0;
+    if (n === 3) return S.files.budget.length > 0 || S.budgetItems.length > 0;
+    if (n === 4) return countPhotos() > 0 && !S.inbox.length && !validate().errors.length;
+    if (n === 5) return !!S.generatedAt;
+    return false;
+  }
+  function updateSteps() {
+    $$('#steps button').forEach(b => {
+      const n = +b.dataset.step, done = stepDone(n);
+      if (!b.dataset.label) b.dataset.label = b.textContent.replace(/^\s*\S+\s*/, '').trim();
+      b.classList.toggle('done', done);
+      $('b', b).textContent = done ? '✓' : n;
+      b.setAttribute('aria-label', `Langkah ${n}: ${b.dataset.label}${done ? ' (sudah lengkap)' : ''}`);
+    });
+  }
+
+  // ---------- TOAST & MODAL ----------
+  let toastTimer = null;
+  function toast(text, opt = {}) {
+    const t = $('#toast');
+    t.className = 'toast' + (opt.error ? ' error' : '');
+    t.innerHTML = '';
+    const span = document.createElement('span'); span.textContent = text; t.appendChild(span);
+    if (opt.undo) {
+      const b = document.createElement('button'); b.textContent = 'Urungkan'; b.className = 'small';
+      b.onclick = () => { opt.undo(); t.classList.add('hidden'); }; t.appendChild(b);
+    }
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), opt.undo ? 7000 : 3500);
+  }
+  function ask({ title, text, buttons }) {
+    return new Promise(res => {
+      const m = $('#modal');
+      $('#modalTitle').textContent = title; $('#modalText').textContent = text;
+      const box = $('#modalButtons'); box.innerHTML = '';
+      const done = (v) => { m.classList.add('hidden'); document.removeEventListener('keydown', esc); res(v); };
+      const esc = (e) => { if (e.key === 'Escape') done(null); };
+      buttons.forEach(b => {
+        const el = document.createElement('button'); el.textContent = b.label;
+        el.className = b.kind === 'danger' ? 'danger' : b.kind === 'primary' ? 'primary' : '';
+        el.onclick = () => done(b.value); box.appendChild(el);
+      });
+      document.addEventListener('keydown', esc);
+      m.classList.remove('hidden'); box.lastElementChild.focus();
+    });
   }
   const countPhotos = () => S.days.reduce((a, d) => a + d.cats.reduce((b, c) => b + c.photos.length, 0), 0);
 
@@ -266,7 +337,7 @@
       const key = el.dataset.target;
       wireDrop(el, (fs) => {
         fs.forEach(f => {
-          if (f.type !== 'application/pdf' && !f.type.startsWith('image/')) return alert(`${f.name}: hanya PDF atau gambar.`);
+          if (f.type !== 'application/pdf' && !f.type.startsWith('image/')) return toast(`${f.name}: hanya PDF atau gambar.`, { error: true });
           S.files[key].push({ id: uid(), name: f.name, type: f.type, blob: f });
         });
         renderFileList(key); save();
@@ -274,33 +345,8 @@
     });
   }
 
-  // ---------- RENDER: STEP 4 (DAYS / CATEGORIES / PHOTOS) ----------
-  function renderDays() {
-    const root = $('#days'); root.innerHTML = '';
-    S.days.forEach((day, di) => {
-      const el = $('#tplDay').content.firstElementChild.cloneNode(true);
-      $('.day-title', el).textContent = `${S.meta.dayPrefix || 'Day'} ${di + 1} – ${fmtDate(day.date)}`;
-      const dInput = $('.day-date', el); dInput.value = day.date;
-      dInput.onchange = () => {
-        day.date = dInput.value || day.date; day.customDate = true;
-        $('.day-title', el).textContent = `${S.meta.dayPrefix || 'Day'} ${di + 1} – ${fmtDate(day.date)}`;
-        $$('.wm', el).forEach(w => { const p = findPhoto(w.dataset.id); if (p) w.textContent = wmText(day.date, p.time); });
-        renderValidation(); save();
-      };
-      const cats = $('.cats', el);
-      day.cats.forEach((cat, ci) => cats.appendChild(renderCat(day, cat, ci)));
-      $('.btn-add-cat', el).onclick = () => {
-        const name = $('.new-cat', el).value.trim(); if (!name) return;
-        day.cats.push(newCat(name, '09:00', '17:00')); renderDays(); save();
-      };
-      root.appendChild(el);
-    });
-    renderValidation();
-  }
-  function findPhoto(id) {
-    for (const d of S.days) for (const c of d.cats) for (const p of c.photos) if (p.id === id) return p;
-    return null;
-  }
+  // ---------- RENDER: STEP 4 (TRAY / DAYS / CATEGORIES / PHOTOS) ----------
+  const selected = new Set();            // foto terpilih di tray (tidak disimpan)
   const PALETTE = ['#2563eb', '#f59e0b', '#16a34a', '#db2777', '#7c3aed', '#0891b2', '#ea580c', '#65a30d', '#e11d48', '#0d9488'];
   function catColor(name) {
     const i = DEFAULT_CATS.findIndex(c => norm(c[0]) === norm(name));
@@ -308,70 +354,286 @@
     let h = 0; for (const ch of norm(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     return PALETTE[h % PALETTE.length];
   }
+  function findPhoto(id) {
+    for (const d of S.days) for (const c of d.cats) for (const p of c.photos) if (p.id === id) return p;
+    return S.inbox.find(p => p.id === id) || null;
+  }
+  // lokasi foto: { list, index, day, cat } (day/cat null jika di tray)
+  function locate(id) {
+    for (const d of S.days) for (const c of d.cats) { const i = c.photos.findIndex(p => p.id === id); if (i >= 0) return { list: c.photos, index: i, day: d, cat: c }; }
+    const i = S.inbox.findIndex(p => p.id === id);
+    return i >= 0 ? { list: S.inbox, index: i, day: null, cat: null } : null;
+  }
+  const dayLabel = (day, di) => `${S.meta.dayPrefix || 'Day'} ${di + 1} – ${fmtDate(day.date)}`;
+
+  function renderDays() {
+    renderTray();
+    const root = $('#days'); root.innerHTML = '';
+    S.days.forEach((day, di) => {
+      const el = $('#tplDay').content.firstElementChild.cloneNode(true);
+      $('.day-title', el).textContent = dayLabel(day, di);
+      const dInput = $('.day-date', el); dInput.value = day.date;
+      dInput.onchange = () => {
+        day.date = dInput.value || day.date; day.customDate = true;
+        $('.day-title', el).textContent = dayLabel(day, di);
+        $$('.wm', el).forEach(w => { const p = findPhoto(w.dataset.id); if (p) w.textContent = wmText(day.date, p.time); });
+        renderTrayTargets(); renderValidation(); save();
+      };
+      const allFolded = day.cats.length && day.cats.every(c => c.collapsed);
+      const fold = $('.btn-fold-all', el); fold.textContent = allFolded ? 'Buka semua' : 'Lipat semua';
+      fold.onclick = () => { day.cats.forEach(c => c.collapsed = !allFolded); renderDays(); save(); };
+      const cats = $('.cats', el);
+      day.cats.forEach((cat, ci) => cats.appendChild(renderCat(day, cat, ci)));
+      $('.btn-add-cat', el).onclick = () => {
+        const name = $('.new-cat', el).value.trim(); if (!name) return;
+        day.cats.push(newCat(name, '09:00', '17:00')); renderDays(); save();
+      };
+      $('.new-cat', el).onkeydown = (e) => { if (e.key === 'Enter') $('.btn-add-cat', el).click(); };
+      root.appendChild(el);
+    });
+    renderValidation();
+  }
+
   function renderCat(day, cat, ci) {
     const el = $('#tplCat').content.firstElementChild.cloneNode(true);
     el.style.setProperty('--c', catColor(cat.name));
+    el.classList.toggle('collapsed', !!cat.collapsed);
+    el.classList.toggle('empty', !cat.photos.length);
     $('.cat-no', el).textContent = ci + 1;
-    const cnt = document.createElement('span'); cnt.className = 'cat-count';
-    cnt.textContent = cat.photos.length ? `${cat.photos.length} foto` : 'belum ada foto';
-    $('.cat-head', el).insertBefore(cnt, $('.btn-up', el));
+    $('.cat-title', el).textContent = cat.name;
+    $('.cat-count', el).textContent = cat.photos.length ? `${cat.photos.length} foto` : 'kosong';
+    $('.cat-time', el).textContent = `${cat.start || '--:--'}–${cat.end || '--:--'}`;
+    const toggle = $('.cat-toggle', el);
+    toggle.setAttribute('aria-expanded', String(!cat.collapsed));
+    toggle.onclick = () => { cat.collapsed = !cat.collapsed; el.classList.toggle('collapsed', cat.collapsed); toggle.setAttribute('aria-expanded', String(!cat.collapsed)); save(); };
+
+    // menu ⋯
+    const menu = $('.menu', el);
+    $('.btn-menu', el).onclick = (e) => { e.stopPropagation(); const open = menu.classList.contains('hidden'); closeMenus(); if (open) menu.classList.remove('hidden'); };
+    menu.onclick = (e) => e.stopPropagation();
     const name = $('.cat-name', el); name.value = cat.name;
-    name.oninput = () => { cat.name = name.value; el.style.setProperty('--c', catColor(cat.name)); save(); };
+    name.oninput = () => { cat.name = name.value; $('.cat-title', el).textContent = cat.name; el.style.setProperty('--c', catColor(cat.name)); save(); };
+    name.onchange = () => renderTrayTargets();
     const st = $('.cat-start', el), en = $('.cat-end', el), cols = $('.cat-cols', el);
     st.value = cat.start; en.value = cat.end; cols.value = cat.cols || '';
-    st.onchange = () => { cat.start = st.value; save(); };
-    en.onchange = () => { cat.end = en.value; save(); };
+    const timeLbl = () => { $('.cat-time', el).textContent = `${cat.start || '--:--'}–${cat.end || '--:--'}`; };
+    st.onchange = () => { cat.start = st.value; timeLbl(); save(); };
+    en.onchange = () => { cat.end = en.value; timeLbl(); save(); };
     cols.onchange = () => { cat.cols = cols.value; save(); };
     const move = (dir) => { const i = day.cats.indexOf(cat), j = i + dir; if (j < 0 || j >= day.cats.length) return; [day.cats[i], day.cats[j]] = [day.cats[j], day.cats[i]]; renderDays(); save(); };
     $('.btn-up', el).onclick = () => move(-1);
     $('.btn-down', el).onclick = () => move(1);
-    $('.btn-auto', el).onclick = () => { cat.photos.forEach(p => p.time = ''); assignTimes(day, cat, cat.photos); renderDays(); save(); };
-    $('.btn-del-cat', el).onclick = () => {
-      if (cat.photos.length && !confirm(`Hapus kategori "${cat.name}" beserta ${cat.photos.length} foto?`)) return;
+    $('.btn-auto', el).onclick = () => { cat.photos.forEach(p => p.time = ''); assignTimes(day, cat, cat.photos); renderDays(); save(); toast(`Jam di "${cat.name}" diisi ulang.`); };
+    $('.btn-del-cat', el).onclick = async () => {
+      if (cat.photos.length) {
+        const r = await ask({ title: 'Hapus kategori?', text: `Kategori "${cat.name}" berisi ${cat.photos.length} foto. Foto-fotonya mau dikemanakan?`,
+          buttons: [{ label: 'Batal', value: null }, { label: 'Pindahkan foto ke "belum dikelompokkan"', value: 'tray' }, { label: 'Hapus beserta foto', value: 'del', kind: 'danger' }] });
+        if (!r) return;
+        if (r === 'tray') S.inbox.push(...cat.photos);
+      }
       day.cats.splice(day.cats.indexOf(cat), 1); renderDays(); save();
     };
+
     const grid = $('.photos', el);
-    cat.photos.forEach((p, pi) => grid.appendChild(renderPhoto(day, cat, p, pi)));
+    grid.dataset.day = day.id; grid.dataset.cat = cat.id;
+    cat.photos.forEach(p => grid.appendChild(renderPhoto(p, day)));
+    wireDropTarget(grid, el);
     wireDrop($('[data-photos]', el), (fs) => addPhotos(day, cat, fs, el));
     return el;
   }
-  function renderPhoto(day, cat, p, pi) {
-    const el = document.createElement('div'); el.className = 'photo'; el.dataset.id = p.id;
-    el.innerHTML = `<div class="thumb"><img loading="lazy"><span class="wm" data-id="${p.id}"></span></div>
-      <div class="bar"><input type="time"><button class="ghost" data-a="l" title="Geser kiri">◀</button><button class="ghost" data-a="r" title="Geser kanan">▶</button><button class="danger" data-a="x" title="Hapus">✕</button></div>
-      ${p.exif ? `<div class="exif">EXIF: ${fmtDate(p.exif.date)} ${p.exif.time}</div>` : ''}`;
-    $('img', el).src = blobUrl(p);
-    $('img', el).title = p.name;
-    const wm = $('.wm', el); wm.textContent = wmText(day.date, p.time);
-    const t = $('input', el); t.value = p.time;
-    t.onchange = () => { p.time = t.value; wm.textContent = wmText(day.date, p.time); renderValidation(); save(); };
+  function closeMenus() { $$('.cat .menu').forEach(m => m.classList.add('hidden')); }
+
+  function renderPhoto(p, day) {
+    const inTray = !day;
+    const el = document.createElement('div'); el.className = 'photo'; el.dataset.id = p.id; el.draggable = true;
+    el.classList.toggle('sel', inTray && selected.has(p.id));
+    el.innerHTML = `<div class="thumb"><img loading="lazy" alt=""><span class="wm" data-id="${p.id}"></span>${inTray ? '<span class="check" aria-hidden="true">✓</span>' : ''}</div>
+      <div class="bar">${inTray ? `<span class="fname"></span>` : '<input type="time" aria-label="Jam watermark">'}
+        <button class="ghost" data-a="l" aria-label="Geser ke kiri" title="Geser ke kiri">◀</button><button class="ghost" data-a="r" aria-label="Geser ke kanan" title="Geser ke kanan">▶</button><button class="danger" data-a="x" aria-label="Hapus foto" title="Hapus foto">✕</button></div>`;
+    const img = $('img', el); img.src = blobUrl(p); img.alt = p.name; img.title = inTray ? 'Klik untuk memilih, klik ganda untuk memperbesar' : 'Klik untuk memperbesar';
+    const wm = $('.wm', el);
+    if (inTray) {
+      wm.textContent = p.exif ? `Kamera: ${fmtDate(p.exif.date)} ${p.exif.time}` : '';
+      $('.fname', el).textContent = p.name;
+      $('.thumb', el).onclick = () => { selected.has(p.id) ? selected.delete(p.id) : selected.add(p.id); el.classList.toggle('sel', selected.has(p.id)); updateTrayTools(); };
+      $('.thumb', el).ondblclick = () => openLightbox(p, null);
+    } else {
+      wm.textContent = wmText(day.date, p.time);
+      const t = $('input', el); t.value = p.time;
+      t.onchange = () => { p.time = t.value; wm.textContent = wmText(day.date, p.time); renderValidation(); save(); };
+      $('.thumb', el).onclick = () => openLightbox(p, day);
+    }
     $('.bar', el).onclick = (ev) => {
       const a = ev.target.dataset.a; if (!a) return;
-      const arr = cat.photos, i = arr.indexOf(p);
-      if (a === 'x') arr.splice(i, 1);
+      const loc = locate(p.id); if (!loc) return;
+      const arr = loc.list, i = loc.index;
+      if (a === 'x') { arr.splice(i, 1); selected.delete(p.id); toast('Foto dihapus.', { undo: () => { arr.splice(i, 0, p); renderDays(); save(); } }); }
       if (a === 'l' && i > 0) [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
       if (a === 'r' && i < arr.length - 1) [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
       renderDays(); save();
     };
+    el.ondragstart = (e) => {
+      const ids = inTray && selected.has(p.id) ? [...selected] : [p.id];
+      e.dataTransfer.setData('text/x-photo', ids.join(','));
+      e.dataTransfer.effectAllowed = 'move';
+      el.classList.add('dragging');
+    };
+    el.ondragend = () => { el.classList.remove('dragging'); $$('.drag-over').forEach(x => x.classList.remove('drag-over')); };
     return el;
   }
-  async function addPhotos(day, cat, files, catEl) {
+
+  // ---- drag & drop antar kategori / tray ----
+  function dropIndex(grid, e) {
+    const items = $$('.photo:not(.dragging)', grid);
+    for (let i = 0; i < items.length; i++) {
+      const r = items[i].getBoundingClientRect();
+      if (e.clientY < r.top) return i;
+      if (e.clientY <= r.bottom && e.clientX < r.left + r.width / 2) return i;
+    }
+    return items.length;
+  }
+  function wireDropTarget(grid, zoneEl) {
+    const zone = zoneEl || grid;
+    const isPhotoDrag = (e) => [...e.dataTransfer.types].includes('text/x-photo');
+    zone.addEventListener('dragover', (e) => {
+      if (isPhotoDrag(e) || [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); zone.classList.add('drag-over'); }
+    });
+    zone.addEventListener('dragleave', (e) => { if (!zone.contains(e.relatedTarget)) zone.classList.remove('drag-over'); });
+    zone.addEventListener('drop', (e) => {
+      zone.classList.remove('drag-over');
+      if (isPhotoDrag(e)) {
+        e.preventDefault();
+        const ids = e.dataTransfer.getData('text/x-photo').split(',').filter(Boolean);
+        movePhotos(ids, grid.dataset.drop === 'tray' ? null : { dayId: grid.dataset.day, catId: grid.dataset.cat }, dropIndex(grid, e));
+      } else if (e.dataTransfer.files.length && !e.target.closest('.drop')) {
+        e.preventDefault();
+        const files = [...e.dataTransfer.files];
+        if (grid.dataset.drop === 'tray') addToTray(files);
+        else { const day = S.days.find(d => d.id === grid.dataset.day); const cat = day.cats.find(c => c.id === grid.dataset.cat); addPhotos(day, cat, files, zone); }
+      }
+    });
+  }
+  // pindahkan foto (ids) ke kategori target (null = tray) pada posisi index
+  function movePhotos(ids, target, index) {
+    const day = target && S.days.find(d => d.id === target.dayId);
+    const cat = day && day.cats.find(c => c.id === target.catId);
+    const destList = cat ? cat.photos : S.inbox;
+    const moving = [], needTime = [];
+    ids.forEach(id => {
+      const loc = locate(id); if (!loc) return;
+      const photo = loc.list[loc.index];
+      if (loc.list === destList && loc.index < index) index--;
+      loc.list.splice(loc.index, 1);
+      moving.push({ photo, fromDate: loc.day ? loc.day.date : null, fromList: loc.list });
+    });
+    const photos = moving.map(m => m.photo);
+    destList.splice(Math.max(0, Math.min(index, destList.length)), 0, ...photos);
+    if (cat) {
+      moving.forEach(m => {
+        const sameList = m.fromList === destList;
+        if (!sameList && (!m.photo.time || m.fromDate !== day.date)) { m.photo.time = ''; needTime.push(m.photo); }
+      });
+      // jam yang bentrok di tanggal tujuan juga diisi ulang
+      const used = usedTimes(day.date, new Set(photos));
+      photos.forEach(p => { if (p.time && used.has(toMin(p.time)) && !needTime.includes(p)) { p.time = ''; needTime.push(p); } });
+      assignTimes(day, cat, needTime);
+      if (cat.collapsed) cat.collapsed = false;
+    }
+    ids.forEach(id => selected.delete(id));
+    renderDays(); save();
+    if (cat && moving.length && moving[0].fromList !== destList) toast(`${photos.length} foto dipindah ke ${cat.name}.`);
+  }
+  // ---- tray: foto belum dikelompokkan ----
+  async function processImages(files, onProgress) {
     const imgs = files.filter(f => f.type.startsWith('image/'));
-    const label = $('[data-photos] span', catEl); const orig = label.textContent;
-    const added = [];
+    const out = [];
     for (let i = 0; i < imgs.length; i++) {
-      label.textContent = `Memproses ${i + 1}/${imgs.length}…`;
+      onProgress && onProgress(i + 1, imgs.length);
       try {
         const exif = await readExif(imgs[i]);
         const r = await resizeToJpeg(imgs[i], MAX_PX, 0.9);
-        const p = { id: uid(), name: imgs[i].name, blob: r.blob, w: r.w, h: r.h, time: '', exif };
-        cat.photos.push(p); added.push(p);
-      } catch (e) { console.error(e); alert(`Gagal membaca ${imgs[i].name}`); }
+        out.push({ id: uid(), name: imgs[i].name, blob: r.blob, w: r.w, h: r.h, time: '', exif });
+      } catch (e) { console.error(e); toast(`Gagal membaca ${imgs[i].name}`, { error: true }); }
     }
+    if (imgs.length < files.length) toast(`${files.length - imgs.length} file dilewati (bukan gambar).`, { error: true });
+    return out;
+  }
+  async function addToTray(files) {
+    const label = $('#trayDrop span'), orig = label.textContent;
+    const ps = await processImages(files, (i, n) => { label.textContent = `Memproses ${i}/${n}…`; });
     label.textContent = orig;
-    // urutkan foto baru berdasar jam EXIF jika ada
+    // urutkan berdasar waktu kamera, lalu nama file
+    ps.sort((a, b) => ((a.exif ? a.exif.date + a.exif.time : '~') + a.name).localeCompare((b.exif ? b.exif.date + b.exif.time : '~') + b.name, undefined, { numeric: true }));
+    S.inbox.push(...ps);
+    renderDays(); save();
+    if (ps.length) toast(`${ps.length} foto ditambahkan. Seret ke kategorinya, atau pilih lalu klik "Pindahkan".`);
+  }
+  function renderTrayTargets() {
+    const sel = $('#trayTarget'), prev = sel.value;
+    sel.innerHTML = '<option value="">Pindahkan ke kategori…</option>' + S.days.map((d, di) =>
+      `<optgroup label="${dayLabel(d, di).replace(/"/g, '&quot;')}">` + d.cats.map(c => `<option value="${d.id}|${c.id}">${c.name.replace(/</g, '&lt;')}</option>`).join('') + '</optgroup>').join('');
+    sel.value = prev;
+  }
+  function updateTrayTools() {
+    const n = selected.size;
+    $('#trayMove').disabled = !n || !$('#trayTarget').value;
+    $('#trayDelete').disabled = !n;
+    $('#trayMove').textContent = n ? `Pindahkan ${n} foto` : 'Pindahkan yang dipilih';
+    $('#traySelectAll').textContent = n && n === S.inbox.length ? 'Batal pilih' : 'Pilih semua';
+  }
+  function renderTray() {
+    const tray = $('#tray'), grid = $('#trayGrid');
+    [...selected].forEach(id => { if (!S.inbox.some(p => p.id === id)) selected.delete(id); });
+    grid.innerHTML = '';
+    S.inbox.forEach(p => grid.appendChild(renderPhoto(p, null)));
+    $('#trayCount').textContent = S.inbox.length;
+    tray.classList.toggle('has-items', S.inbox.length > 0);
+    renderTrayTargets(); updateTrayTools();
+  }
+  function wireTray() {
+    const grid = $('#trayGrid'); grid.dataset.drop = 'tray';
+    wireDropTarget(grid, $('#tray'));
+    wireDrop($('#trayDrop'), addToTray);
+    $('#traySelectAll').onclick = () => {
+      if (selected.size === S.inbox.length) selected.clear(); else S.inbox.forEach(p => selected.add(p.id));
+      $$('#trayGrid .photo').forEach(el => el.classList.toggle('sel', selected.has(el.dataset.id))); updateTrayTools();
+    };
+    $('#trayTarget').onchange = updateTrayTools;
+    $('#trayMove').onclick = () => {
+      const [dayId, catId] = $('#trayTarget').value.split('|'); if (!catId) return;
+      const cat = S.days.find(d => d.id === dayId).cats.find(c => c.id === catId);
+      movePhotos(S.inbox.filter(p => selected.has(p.id)).map(p => p.id), { dayId, catId }, cat.photos.length);
+    };
+    $('#trayDelete').onclick = () => {
+      const removed = S.inbox.filter(p => selected.has(p.id));
+      S.inbox = S.inbox.filter(p => !selected.has(p.id)); selected.clear();
+      renderDays(); save();
+      toast(`${removed.length} foto dihapus.`, { undo: () => { S.inbox.push(...removed); renderDays(); save(); } });
+    };
+  }
+
+  async function addPhotos(day, cat, files, catEl) {
+    const label = $('[data-photos] span', catEl); const orig = label.textContent;
+    const added = await processImages(files, (i, n) => { label.textContent = `Memproses ${i}/${n}…`; });
+    label.textContent = orig;
+    cat.photos.push(...added);
+    cat.collapsed = false;
     assignTimes(day, cat, added);
     renderDays(); save();
+  }
+
+  // ---- lightbox ----
+  function openLightbox(p, day) {
+    const lb = $('#lightbox');
+    $('img', lb).src = blobUrl(p); $('img', lb).alt = p.name;
+    $('.lb-caption', lb).textContent = day ? `${p.name}  ·  ${wmText(day.date, p.time)}` : p.name;
+    lb.classList.remove('hidden'); $('.lb-close', lb).focus();
+  }
+  function wireLightbox() {
+    const lb = $('#lightbox');
+    lb.onclick = () => lb.classList.add('hidden');
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { lb.classList.add('hidden'); closeMenus(); } });
+    document.addEventListener('click', closeMenus);
   }
 
   // ---------- PLAN BUDGET ITEMS ----------
@@ -477,7 +739,7 @@
     });
     $('#budgetPaste').value = '';
     renderBudget(); save();
-    alert(`${added} item ditambahkan.`);
+    toast(`${added} item ditambahkan ke tabel.`);
   }
 
   // ---------- STEP NAV & SUMMARY ----------
@@ -692,7 +954,7 @@
   }
 
   async function generate() {
-    if (!checkBeforeGenerate()) return;
+    if (!(await checkBeforeGenerate())) return;
     const btn = $('#btnGenerate'); btn.disabled = true;
     const prog = (t) => { $('#progress').textContent = t; };
     try {
@@ -710,13 +972,14 @@
       const name = (S.meta.title || 'Evidence').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.pdf';
       download(new Blob([bytes], { type: 'application/pdf' }), name);
       prog(`Selesai: ${name} (${(bytes.length / 1048576).toFixed(1)} MB, ${out.getPageCount()} halaman)`);
+      markGenerated(); toast('Dokumen PDF selesai dibuat.');
     } catch (e) {
-      console.error(e); prog(''); alert('Gagal membuat PDF: ' + e.message);
+      console.error(e); prog(''); toast('Gagal membuat PDF: ' + e.message, { error: true });
     } finally { btn.disabled = false; }
   }
   async function downloadZip() {
     const errs = renderValidation();
-    if (errs.length && !confirm('Ada jam yang bentrok/kosong. Tetap download?')) return;
+    if (errs.length) { const r = await ask({ title: 'Ada jam foto yang bentrok', text: 'Tetap download foto dengan jam seperti sekarang?', buttons: [{ label: 'Batal', value: null }, { label: 'Tetap download', value: 'go', kind: 'primary' }] }); if (!r) return; }
     const files = [];
     let k = 0; const total = countPhotos();
     for (let di = 0; di < S.days.length; di++) {
@@ -732,7 +995,7 @@
         }
       }
     }
-    if (!files.length) { $('#progress').textContent = ''; return alert('Belum ada foto.'); }
+    if (!files.length) { $('#progress').textContent = ''; return toast('Belum ada foto di kategori mana pun.', { error: true }); }
     download(MiniZip.makeZip(files), 'foto-evidence-watermark.zip');
     $('#progress').textContent = `ZIP berisi ${files.length} foto siap.`;
   }
@@ -932,14 +1195,28 @@
       }
     }
   }
-  function checkBeforeGenerate() {
+  async function checkBeforeGenerate() {
     const errs = renderValidation();
-    if (errs.length) { alert('Masih ada jam foto yang bentrok/kosong. Perbaiki dulu di langkah 4.\n\n' + errs.slice(0, 5).join('\n')); goStep(4); return false; }
-    if (!countPhotos() && !confirm('Belum ada foto evidence. Tetap generate?')) return false;
+    if (errs.length) {
+      const r = await ask({ title: 'Ada jam foto yang bentrok', text: `${errs.length} masalah jam foto harus diperbaiki dulu supaya tidak ada jam yang sama pada tanggal yang sama.`,
+        buttons: [{ label: 'Lihat di langkah 4', value: 'see' }, { label: 'Perbaiki otomatis', value: 'fix', kind: 'primary' }] });
+      if (r === 'fix') { fixConflicts(); if (validate().errors.length) { goStep(4); return false; } }
+      else { goStep(4); return false; }
+    }
+    if (S.inbox.length) {
+      const r = await ask({ title: 'Ada foto belum dikelompokkan', text: `${S.inbox.length} foto belum dimasukkan ke kategori dan tidak akan ikut ke dokumen.`,
+        buttons: [{ label: 'Kelompokkan dulu', value: null }, { label: 'Lanjut tanpa foto itu', value: 'go', kind: 'primary' }] });
+      if (!r) { goStep(4); return false; }
+    }
+    if (!countPhotos()) {
+      const r = await ask({ title: 'Belum ada foto evidence', text: 'Dokumen akan dibuat tanpa foto. Lanjutkan?', buttons: [{ label: 'Batal', value: null }, { label: 'Tetap buat', value: 'go', kind: 'primary' }] });
+      if (!r) return false;
+    }
     return true;
   }
+  const markGenerated = () => { S.generatedAt = new Date().toISOString(); save(); updateSteps(); };
   async function generateWord() {
-    if (!checkBeforeGenerate()) return;
+    if (!(await checkBeforeGenerate())) return;
     const btn = $('#btnWord'); btn.disabled = true;
     const prog = (t) => { $('#progress').textContent = t; };
     try {
@@ -956,9 +1233,77 @@
       const name = (S.meta.title || 'Evidence').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.docx';
       download(new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), name);
       prog(`Selesai: ${name} (${(blob.size / 1048576).toFixed(1)} MB, ${dx.media.length} gambar)`);
+      markGenerated(); toast('Dokumen Word selesai dibuat.');
     } catch (e) {
-      console.error(e); prog(''); alert('Gagal membuat Word: ' + e.message);
+      console.error(e); prog(''); toast('Gagal membuat Word: ' + e.message, { error: true });
     } finally { btn.disabled = false; }
+  }
+
+  // ---------- FILE PROYEK (.evidence) ----------
+  // ZIP berisi project.json + semua foto/dokumen; bisa dibuka di komputer/browser lain.
+  async function saveProject() {
+    const files = [], enc = new TextEncoder();
+    let n = 0;
+    async function pack(v) {
+      if (v instanceof Blob) {
+        const path = `files/${++n}`;
+        files.push({ name: path, data: new Uint8Array(await v.arrayBuffer()) });
+        return { __blob: path, type: v.type };
+      }
+      if (Array.isArray(v)) { const a = []; for (const x of v) a.push(await pack(x)); return a; }
+      if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = await pack(v[k]); return o; }
+      return v;
+    }
+    $('#saveStatus').textContent = 'Menyiapkan file proyek…';
+    try {
+      const json = await pack(S);
+      const zip = MiniZip.makeZip([{ name: 'project.json', data: enc.encode(JSON.stringify({ app: 'evidence-builder', version: 1, savedAt: new Date().toISOString(), state: json })) }, ...files]);
+      const name = (S.meta.title || 'proyek-evidence').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.evidence';
+      download(zip, name);
+      toast(`File proyek disimpan: ${name} (${(zip.size / 1048576).toFixed(1)} MB)`);
+      return true;
+    } catch (e) { console.error(e); toast('Gagal menyimpan file proyek: ' + e.message, { error: true }); return false; }
+    finally { $('#saveStatus').textContent = 'Tersimpan otomatis'; }
+  }
+  const hasWork = () => !!(S.meta.title || countPhotos() || S.inbox.length || S.budgetItems.length || Object.values(S.files).some(a => a.length));
+  async function openProject(file) {
+    try {
+      const entries = await MiniZip.readZip(await file.arrayBuffer());
+      const meta = JSON.parse(new TextDecoder().decode(entries.get('project.json') || new Uint8Array()));
+      if (meta.app !== 'evidence-builder') throw new Error('Bukan file proyek Evidence Builder');
+      if (hasWork()) {
+        const r = await ask({ title: 'Buka file proyek?', text: `Pekerjaan yang sedang terbuka akan diganti dengan isi "${file.name}".`,
+          buttons: [{ label: 'Batal', value: null }, { label: 'Simpan pekerjaan sekarang dulu', value: 'save' }, { label: 'Ganti', value: 'ok', kind: 'primary' }] });
+        if (!r) return;
+        if (r === 'save' && !(await saveProject())) return;
+      }
+      const unpack = (v) => {
+        if (Array.isArray(v)) return v.map(unpack);
+        if (v && typeof v === 'object') {
+          if (v.__blob) { const d = entries.get(v.__blob); if (!d) throw new Error('File hilang di dalam proyek: ' + v.__blob); return new Blob([d], { type: v.type }); }
+          const o = {}; for (const k of Object.keys(v)) o[k] = unpack(v[k]); return o;
+        }
+        return v;
+      };
+      urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear(); selected.clear();
+      S = Object.assign(freshState(), unpack(meta.state));
+      refreshAll(); goStep(1); save();
+      toast(`Proyek "${S.meta.title || file.name}" dibuka.`);
+    } catch (e) { console.error(e); toast('Gagal membuka file proyek: ' + e.message, { error: true }); }
+  }
+  async function resetAll() {
+    if (hasWork()) {
+      const r = await ask({ title: 'Mulai dokumen baru?', text: 'Semua data yang sedang dikerjakan (info, file, foto, budget) akan dihapus dari browser ini. Simpan file proyek dulu supaya bisa dibuka lagi nanti.',
+        buttons: [{ label: 'Batal', value: null }, { label: 'Simpan file proyek dulu', value: 'save', kind: 'primary' }, { label: 'Hapus & mulai baru', value: 'reset', kind: 'danger' }] });
+      if (!r) return;
+      if (r === 'save') { await saveProject(); return; }
+    }
+    await idb('readwrite', s => s.delete('state')); urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear(); selected.clear();
+    S = freshState(); refreshAll(); goStep(1); save();
+    toast('Dokumen baru dimulai.');
+  }
+  function refreshAll() {
+    syncDays(); bindMeta(); Object.keys(S.files).forEach(renderFileList); renderDays(); renderBudget();
   }
 
   function download(blob, name) {
@@ -972,12 +1317,17 @@
     if (!S) S = freshState();
     S = Object.assign(freshState(), S);
     syncDays();
-    bindMeta(); wireMeta(); wireFileDrops();
+    bindMeta(); wireMeta(); wireFileDrops(); wireTray(); wireLightbox();
     Object.keys(S.files).forEach(renderFileList);
     renderDays();
     $$('#steps button').forEach(b => b.onclick = () => goStep(+b.dataset.step));
     $$('[data-next]').forEach(b => b.onclick = () => goStep(+b.dataset.next));
-    $('#btnAutoAll').onclick = () => { if (confirm('Atur ulang jam SEMUA foto?')) { autoAll(); renderDays(); save(); } };
+    $('#btnAutoAll').onclick = async () => {
+      const r = await ask({ title: 'Isi ulang semua jam?', text: 'Jam watermark SEMUA foto akan diisi ulang otomatis. Jam yang sudah Anda ubah manual akan hilang.', buttons: [{ label: 'Batal', value: null }, { label: 'Isi ulang', value: 'go', kind: 'primary' }] });
+      if (r) { autoAll(); renderDays(); save(); toast('Semua jam diisi ulang.'); }
+    };
+    $('#btnSaveProject').onclick = saveProject;
+    $('#openProject').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) openProject(f); };
     $('#btnAddBudget').onclick = () => { S.budgetItems.push(newItem()); renderBudget(); save(); const ins = $$('#budgetRows [data-f=item]'); ins[ins.length - 1].focus(); };
     $('#btnPasteBudget').onclick = pasteBudget;
     $('#includeBudgetSummary').onchange = e => { S.includeBudgetSummary = e.target.checked; save(); };
@@ -985,11 +1335,7 @@
     $('#btnGenerate').onclick = generate;
     $('#btnWord').onclick = generateWord;
     $('#btnZip').onclick = downloadZip;
-    $('#btnReset').onclick = async () => {
-      if (!confirm('Hapus semua data (info, file, foto) dan mulai dari awal?')) return;
-      await idb('readwrite', s => s.delete('state')); urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear();
-      S = freshState(); syncDays(); bindMeta(); Object.keys(S.files).forEach(renderFileList); renderDays(); renderBudget(); goStep(1); save();
-    };
+    $('#btnReset').onclick = resetAll;
     if (typeof PDFLib === 'undefined') alert('Library PDF (lib/pdf-lib.min.js) tidak ditemukan.');
   }
   init();

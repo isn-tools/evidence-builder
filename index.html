@@ -14,6 +14,8 @@
   </div>
   <div class="topbar-actions">
     <span id="saveStatus" class="muted"></span>
+    <button id="btnSaveProject" class="ghost" title="Simpan seluruh pekerjaan (termasuk foto) ke satu file, bisa dibuka di komputer lain">Simpan file proyek</button>
+    <label class="btn ghost" title="Buka file proyek .evidence">Buka file proyek<input type="file" id="openProject" accept=".evidence,application/zip" hidden></label>
     <button id="btnReset" class="ghost">Mulai baru</button>
   </div>
 </header>
@@ -101,15 +103,34 @@
     <div class="panel-head">
       <h2>Foto Evidence</h2>
       <div class="inline">
-        <label class="inline-label">Mode jam otomatis
+        <label class="inline-label">Jam di watermark
           <select id="timeMode">
-            <option value="spread">Sebar di rentang jam kategori</option>
-            <option value="exif">Pakai jam asli foto (EXIF), geser jika bentrok</option>
+            <option value="spread">Diisi otomatis sesuai jam kategori</option>
+            <option value="exif">Pakai jam asli dari kamera (jika ada)</option>
           </select>
         </label>
-        <button id="btnAutoAll">Atur ulang semua jam</button>
+        <button id="btnAutoAll" class="small">Isi ulang semua jam</button>
       </div>
     </div>
+    <p class="muted hint">Cara cepat: upload semua foto sekaligus di bawah, lalu <b>seret</b> tiap foto ke kategorinya. Foto juga bisa diseret untuk mengubah urutan atau pindah kategori. Klik foto untuk memperbesar.</p>
+
+    <div class="tray" id="tray">
+      <div class="tray-head">
+        <h3>Foto belum dikelompokkan <span class="pill" id="trayCount">0</span></h3>
+        <div class="tray-tools" id="trayTools">
+          <button class="small ghost" id="traySelectAll">Pilih semua</button>
+          <select id="trayTarget" aria-label="Pindahkan foto terpilih ke kategori"></select>
+          <button class="small primary" id="trayMove">Pindahkan yang dipilih</button>
+          <button class="small danger" id="trayDelete">Hapus yang dipilih</button>
+        </div>
+      </div>
+      <div class="photos tray-grid" id="trayGrid" data-drop="tray"></div>
+      <div class="drop" id="trayDrop">
+        <input type="file" accept="image/*" multiple aria-label="Upload banyak foto sekaligus">
+        <span>Upload banyak foto sekaligus: klik atau tarik file ke sini</span>
+      </div>
+    </div>
+
     <div id="validation" class="validation"></div>
     <div id="days"></div>
     <div class="actions"><button data-next="3" class="ghost">← Kembali</button><button class="primary" data-next="5">Lanjut ke Lampiran &amp; Generate →</button></div>
@@ -161,7 +182,10 @@
   <div class="day">
     <div class="day-head">
       <h3 class="day-title"></h3>
-      <label class="inline-label">Tanggal <input type="date" class="day-date"></label>
+      <div class="inline">
+        <button class="small ghost btn-fold-all"></button>
+        <label class="inline-label">Tanggal <input type="date" class="day-date"></label>
+      </div>
     </div>
     <div class="cats"></div>
     <div class="add-cat">
@@ -174,22 +198,55 @@
 <template id="tplCat">
   <div class="cat">
     <div class="cat-head">
-      <span class="cat-no"></span>
-      <input class="cat-name">
-      <label class="inline-label">Jam <input type="time" class="cat-start"> – <input type="time" class="cat-end"></label>
-      <label class="inline-label">Kolom <select class="cat-cols"><option value="">default</option><option value="2">2</option><option value="3">3</option></select></label>
-      <button class="ghost small btn-up" title="Naikkan">↑</button>
-      <button class="ghost small btn-down" title="Turunkan">↓</button>
-      <button class="ghost small btn-auto">Atur jam</button>
-      <button class="danger small btn-del-cat">Hapus</button>
+      <button class="cat-toggle" aria-expanded="true">
+        <span class="chev" aria-hidden="true">▾</span>
+        <span class="cat-no"></span>
+        <span class="cat-title"></span>
+      </button>
+      <span class="cat-count"></span>
+      <span class="cat-time muted"></span>
+      <div class="menu-wrap">
+        <button class="ghost small btn-menu" aria-label="Pengaturan kategori" aria-haspopup="true">⋯</button>
+        <div class="menu hidden" role="menu">
+          <label>Nama kategori <input class="cat-name"></label>
+          <label>Rentang jam watermark
+            <span class="inline"><input type="time" class="cat-start"> – <input type="time" class="cat-end"></span>
+          </label>
+          <label>Foto per baris di dokumen
+            <select class="cat-cols"><option value="">Ikuti pengaturan umum</option><option value="2">2</option><option value="3">3</option></select>
+          </label>
+          <div class="menu-row">
+            <button class="small btn-up">↑ Naikkan</button>
+            <button class="small btn-down">↓ Turunkan</button>
+          </div>
+          <button class="small btn-auto">Isi ulang jam kategori ini</button>
+          <button class="small danger btn-del-cat">Hapus kategori</button>
+        </div>
+      </div>
     </div>
-    <div class="photos"></div>
-    <div class="drop small" data-photos>
-      <input type="file" accept="image/*" multiple>
-      <span>+ Tambah foto</span>
+    <div class="cat-body">
+      <div class="photos" data-drop="cat"></div>
+      <div class="drop small" data-photos>
+        <input type="file" accept="image/*" multiple aria-label="Tambah foto ke kategori ini">
+        <span>+ Tambah foto (atau seret foto ke sini)</span>
+      </div>
     </div>
   </div>
 </template>
+
+<div class="modal-back hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal">
+    <h3 id="modalTitle"></h3>
+    <p id="modalText"></p>
+    <div class="actions" id="modalButtons"></div>
+  </div>
+</div>
+<div class="lightbox hidden" id="lightbox" role="dialog" aria-label="Pratinjau foto">
+  <img alt="">
+  <div class="lb-caption"></div>
+  <button class="lb-close" aria-label="Tutup">✕</button>
+</div>
+<div class="toast hidden" id="toast" role="status"></div>
 
 <script src="lib/pdf-lib.min.js"></script>
 <script src="lib/zip.js"></script>
