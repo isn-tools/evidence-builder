@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidence Builder</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>Evidence Builder</h1>
+    <p class="sub">Nota Dinas → Plan Budget → Foto per kategori → Dokumen evidence (PDF) untuk Finance</p>
+  </div>
+  <div class="topbar-actions">
+    <span id="saveStatus" class="muted"></span>
+    <button id="btnReset" class="ghost">Mulai baru</button>
+  </div>
+</header>
+
+<nav class="steps" id="steps">
+  <button data-step="1" class="active"><b>1</b> Info Kegiatan</button>
+  <button data-step="2"><b>2</b> Nota Dinas</button>
+  <button data-step="3"><b>3</b> Plan Budget</button>
+  <button data-step="4"><b>4</b> Foto Evidence</button>
+  <button data-step="5"><b>5</b> Lampiran &amp; Generate</button>
+</nav>
+
+<main>
+  <!-- STEP 1 -->
+  <section class="panel" data-panel="1">
+    <h2>Info Kegiatan</h2>
+    <div class="grid2">
+      <label class="full">Judul dokumen
+        <input id="mTitle" placeholder="contoh: Evidence Rapat Koordinasi Triwulan III 2026">
+      </label>
+      <label class="full">Lokasi / alamat
+        <input id="mLokasi" placeholder="contoh: Nama Hotel, Jl. Contoh No. 1, Kota, Provinsi">
+      </label>
+      <label>Tanggal mulai
+        <input type="date" id="mStart">
+      </label>
+      <label>Jumlah hari
+        <input type="number" id="mDays" min="1" max="14" value="1">
+      </label>
+      <label class="full">Awalan judul per hari
+        <input id="mDayPrefix" value="Meeting Day">
+      </label>
+    </div>
+    <p class="muted">Kategori default tiap hari: Meeting, Snack Pagi, Makan Siang, Snack Sore, Makan Malam, Mobil, Kamar. Bisa ditambah / dihapus / diganti di langkah 4.</p>
+    <div class="actions"><button class="primary" data-next="2">Lanjut ke Nota Dinas →</button></div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section class="panel hidden" data-panel="2">
+    <h2>Upload Nota Dinas</h2>
+    <p class="muted">PDF atau gambar hasil scan (JPG/PNG). Akan ditaruh di halaman paling depan dokumen.</p>
+    <div class="drop" data-target="notaDinas">
+      <input type="file" accept="application/pdf,image/*" multiple>
+      <span>Klik atau tarik file ke sini</span>
+    </div>
+    <ul class="filelist" id="list-notaDinas"></ul>
+    <div class="actions"><button data-next="1" class="ghost">← Kembali</button><button class="primary" data-next="3">Lanjut ke Plan Budget →</button></div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section class="panel hidden" data-panel="3">
+    <h2>Upload Plan Budget</h2>
+    <p class="muted">PDF atau gambar. Pilih apakah ikut dimasukkan ke dokumen final (setelah Nota Dinas).</p>
+    <div class="drop" data-target="budget">
+      <input type="file" accept="application/pdf,image/*" multiple>
+      <span>Klik atau tarik file ke sini</span>
+    </div>
+    <ul class="filelist" id="list-budget"></ul>
+    <label class="check"><input type="checkbox" id="includeBudget" checked> Sertakan file Plan Budget di dokumen final</label>
+
+    <h2 style="margin-top:24px">Item Plan Budget</h2>
+    <p class="muted">Isi item budget dan hubungkan ke kategori foto. Di dokumen akan dibuat halaman <b>Ringkasan Plan Budget vs Evidence</b> supaya Finance bisa cek item mana yang sudah ada fotonya.</p>
+    <details class="paste">
+      <summary>Tempel dari Excel</summary>
+      <p class="muted">Copy baris dari Excel lalu tempel di sini. Urutan kolom: <b>Uraian · Volume · Satuan · Harga Satuan</b> (kolom ke-5 <b>Kategori</b> opsional). Baris judul kolom akan dilewati otomatis.</p>
+      <textarea id="budgetPaste" rows="5" placeholder="Paket Meeting Fullday&#9;46&#9;pax&#9;450000&#10;Kamar Deluxe&#9;23&#9;kamar&#9;1250000"></textarea>
+      <div class="actions"><button id="btnPasteBudget">Tambahkan ke tabel</button></div>
+    </details>
+    <div class="table-wrap">
+      <table class="budget">
+        <thead><tr><th>No</th><th>Uraian</th><th>Kategori evidence</th><th>Volume</th><th>Satuan</th><th>Harga satuan (Rp)</th><th>Jumlah (Rp)</th><th>Foto</th><th></th></tr></thead>
+        <tbody id="budgetRows"></tbody>
+        <tfoot><tr><th colspan="6">Total</th><th id="budgetTotal">0</th><th id="budgetFoto"></th><th></th></tr></tfoot>
+      </table>
+    </div>
+    <div class="actions" style="justify-content:space-between">
+      <label class="check" style="margin:0"><input type="checkbox" id="includeBudgetSummary" checked> Buat halaman ringkasan di dokumen</label>
+      <button id="btnAddBudget">+ Tambah item</button>
+    </div>
+    <div class="actions"><button data-next="2" class="ghost">← Kembali</button><button class="primary" data-next="4">Lanjut ke Foto →</button></div>
+  </section>
+
+  <!-- STEP 4 -->
+  <section class="panel hidden" data-panel="4">
+    <div class="panel-head">
+      <h2>Foto Evidence</h2>
+      <div class="inline">
+        <label class="inline-label">Mode jam otomatis
+          <select id="timeMode">
+            <option value="spread">Sebar di rentang jam kategori</option>
+            <option value="exif">Pakai jam asli foto (EXIF), geser jika bentrok</option>
+          </select>
+        </label>
+        <button id="btnAutoAll">Atur ulang semua jam</button>
+      </div>
+    </div>
+    <div id="validation" class="validation"></div>
+    <div id="days"></div>
+    <div class="actions"><button data-next="3" class="ghost">← Kembali</button><button class="primary" data-next="5">Lanjut ke Lampiran &amp; Generate →</button></div>
+  </section>
+
+  <!-- STEP 5 -->
+  <section class="panel hidden" data-panel="5">
+    <h2>Lampiran (opsional)</h2>
+    <div class="grid2">
+      <div>
+        <h3>Daftar Hadir</h3>
+        <div class="drop" data-target="daftarHadir">
+          <input type="file" accept="application/pdf,image/*" multiple>
+          <span>PDF / scan daftar hadir</span>
+        </div>
+        <ul class="filelist" id="list-daftarHadir"></ul>
+      </div>
+      <div>
+        <h3>Lampiran lain</h3>
+        <div class="drop" data-target="lampiran">
+          <input type="file" accept="application/pdf,image/*" multiple>
+          <span>Invoice, kuitansi, dll.</span>
+        </div>
+        <ul class="filelist" id="list-lampiran"></ul>
+      </div>
+    </div>
+
+    <h2>Generate Dokumen</h2>
+    <div class="summary" id="summary"></div>
+    <div class="grid2">
+      <label>Kolom foto default per baris
+        <select id="defaultCols"><option value="auto">Otomatis (2 atau 3)</option><option value="2">2</option><option value="3">3</option></select>
+      </label>
+      <label>Kualitas foto di PDF
+        <select id="quality"><option value="0.8">Standar (file lebih kecil)</option><option value="0.92">Tinggi</option></select>
+      </label>
+    </div>
+    <div class="actions">
+      <button data-next="4" class="ghost">← Kembali</button>
+      <button id="btnZip" class="ghost">Download foto ber-watermark (.zip)</button>
+      <button id="btnGenerate" class="primary">Generate PDF</button>
+    </div>
+    <div id="progress" class="muted"></div>
+  </section>
+</main>
+
+<template id="tplDay">
+  <div class="day">
+    <div class="day-head">
+      <h3 class="day-title"></h3>
+      <label class="inline-label">Tanggal <input type="date" class="day-date"></label>
+    </div>
+    <div class="cats"></div>
+    <div class="add-cat">
+      <input class="new-cat" placeholder="Nama kategori baru, mis. Coffee Break">
+      <button class="btn-add-cat">+ Kategori</button>
+    </div>
+  </div>
+</template>
+
+<template id="tplCat">
+  <div class="cat">
+    <div class="cat-head">
+      <span class="cat-no"></span>
+      <input class="cat-name">
+      <label class="inline-label">Jam <input type="time" class="cat-start"> – <input type="time" class="cat-end"></label>
+      <label class="inline-label">Kolom <select class="cat-cols"><option value="">default</option><option value="2">2</option><option value="3">3</option></select></label>
+      <button class="ghost small btn-up" title="Naikkan">↑</button>
+      <button class="ghost small btn-down" title="Turunkan">↓</button>
+      <button class="ghost small btn-auto">Atur jam</button>
+      <button class="danger small btn-del-cat">Hapus</button>
+    </div>
+    <div class="photos"></div>
+    <div class="drop small" data-photos>
+      <input type="file" accept="image/*" multiple>
+      <span>+ Tambah foto</span>
+    </div>
+  </div>
+</template>
+
+<script src="lib/pdf-lib.min.js"></script>
+<script src="lib/zip.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
