@@ -76,7 +76,10 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .filelist li .tag { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: #e8eeec; color: var(--muted); }
 
 /* ---------- days & categories ---------- */
-.day { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 20px; overflow: hidden; }
+/* tanpa overflow:hidden, supaya menu kategori tidak terpotong */
+.day { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 20px; }
+.day > .day-head { border-radius: 9px 9px 0 0; }
+.day > .add-cat { border-radius: 0 0 9px 9px; }
 .day-head { display: flex; justify-content: space-between; align-items: center; padding: 11px 16px; background: var(--accent-soft); border-bottom: 1px solid var(--accent-line); }
 .day-head h3 { margin: 0; font-size: 15px; color: var(--accent-dark); }
 .cats { padding: 4px 16px; }
@@ -168,9 +171,10 @@ label.btn { display: inline-flex; flex-direction: row; align-items: center; font
 .cat-body .drop.small { margin-top: 8px; }
 .cat.empty .photos { display: none; }
 .cat .cat-body.drag-over, .cat.drag-over .cat-body, .tray.drag-over { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 8px; background: var(--accent-soft); }
-.menu-wrap { position: relative; }
+.menu-wrap { position: relative; margin-left: auto; }
 .btn-menu { font-size: 16px; line-height: 1; padding: 4px 10px; }
 .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; width: 280px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(28,37,36,.15); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.menu.up { top: auto; bottom: calc(100% + 4px); }
 .menu.hidden { display: none; }
 .menu label { font-size: 12px; }
 .menu .inline { align-items: center; gap: 6px; flex-wrap: nowrap; }
@@ -212,5 +216,8 @@ label.btn { display: inline-flex; flex-direction: row; align-items: center; font
   .grid2 { grid-template-columns: minmax(0, 1fr); }
   .topbar { flex-wrap: wrap; gap: 10px; }
   .cat-time { display: none; }
-  .menu { width: min(280px, calc(100vw - 48px)); }
+  .cat-head { flex-wrap: nowrap; }
+  .cat-toggle { min-width: 0; }
+  .cat-count, .menu-wrap { flex-shrink: 0; }
+  .menu { width: min(280px, calc(100vw - 96px)); }
 }

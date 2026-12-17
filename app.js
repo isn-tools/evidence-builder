@@ -423,7 +423,7 @@
 
     // menu ⋯
     const menu = $('.menu', el);
-    $('.btn-menu', el).onclick = (e) => { e.stopPropagation(); const open = menu.classList.contains('hidden'); closeMenus(); if (open) menu.classList.remove('hidden'); };
+    $('.btn-menu', el).onclick = (e) => { e.stopPropagation(); const open = menu.classList.contains('hidden'); closeMenus(); if (open) openMenu(menu); };
     menu.onclick = (e) => e.stopPropagation();
     const name = $('.cat-name', el); name.value = cat.name;
     name.oninput = () => { cat.name = name.value; $('.cat-title', el).textContent = cat.name; el.style.setProperty('--c', catColor(cat.name)); save(); };
@@ -454,6 +454,14 @@
     wireDropTarget(grid, el);
     wireDrop($('[data-photos]', el), (fs) => addPhotos(day, cat, fs, el));
     return el;
+  }
+  // Buka ke bawah; bila ruang di bawah kurang dan di atas cukup, buka ke atas.
+  function openMenu(menu) {
+    menu.classList.remove('hidden', 'up');
+    const btn = menu.parentElement.getBoundingClientRect(), need = menu.offsetHeight + 12;
+    const nav = $('.steps').getBoundingClientRect();
+    if (innerHeight - btn.bottom < need && btn.top - Math.max(0, nav.bottom) >= need) menu.classList.add('up');
+    else menu.scrollIntoView({ block: 'nearest' });
   }
   function closeMenus() { $$('.cat .menu').forEach(m => m.classList.add('hidden')); }
 
