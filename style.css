@@ -38,8 +38,10 @@ body { margin: 0; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: var(
 .how li { display: flex; flex-direction: column; gap: 3px; }
 .how .ic { width: 26px; height: 26px; color: var(--accent); margin-bottom: 6px; }
 .how span { color: var(--muted); font-size: 13px; }
-.privacy { margin: 0; padding: 16px 48px 24px; color: var(--muted); font-size: 13px; }
-.privacy .ic { margin-right: 6px; }
+.privacy { display: flex; align-items: center; gap: 16px; margin: 18px 48px 32px; padding: 16px 20px; border: 1px solid var(--accent-line); border-radius: 10px; background: var(--accent-soft); }
+.privacy .ic { width: 30px; height: 30px; color: var(--accent); }
+.privacy b { display: block; font-size: 16px; color: var(--accent-dark); }
+.privacy span { font-size: 14px; color: var(--ink); }
 
 /* ---------- steps ---------- */
 .steps { display: flex; gap: 8px; padding: 12px 28px; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; position: sticky; top: 0; z-index: 5; }
@@ -243,7 +245,7 @@ label.btn { display: inline-flex; flex-direction: row; align-items: center; font
   .day-head { flex-wrap: wrap; gap: 8px; }
   .hero-logo { width: 84px; height: 84px; }
   .how { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 22px 22px 6px; gap: 18px; }
-  .privacy { padding: 14px 22px 20px; }
+  .privacy { margin: 16px 22px 24px; padding: 14px 16px; align-items: flex-start; }
   .steps .ic { display: none; }
   .grid2 { grid-template-columns: minmax(0, 1fr); }
   .topbar { flex-wrap: wrap; gap: 10px; }
