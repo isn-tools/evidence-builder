@@ -177,7 +177,8 @@
     })));
     return set;
   }
-  // Atur jam untuk `targets` (subset foto di kategori) — jam unik per tanggal.
+  // Atur jam untuk `targets` (subset foto di kategori). Pengisian otomatis menyebar jam supaya
+  // berbeda-beda; jam asli kamera dipakai apa adanya (foto beruntun wajar di menit yang sama).
   function assignTimes(day, cat, targets) {
     if (!targets.length) return;
     const tset = new Set(targets);
@@ -194,8 +195,8 @@
         const jitter = Math.floor(step / 3);
         t = s + step * (i + 1) + (jitter ? Math.floor(Math.random() * (2 * jitter + 1)) - jitter : 0);
         if (t <= last) t = last + 1;
+        while (used.has(t)) t++;
       }
-      while (used.has(t)) t++;
       t = Math.min(t, 1439);
       used.add(t); last = Math.max(last, t);
       p.time = fromMin(t);
@@ -207,53 +208,54 @@
   }
 
   // ---------- VALIDATION ----------
+  // Jam yang sama di satu tanggal diperbolehkan (foto bisa diambil di menit yang sama); hanya diberi tahu.
   function validate() {
-    const errors = [], dupIds = new Set();
-    const byDate = {};
+    const errors = [], emptyIds = new Set(), byTime = {};
     S.days.forEach((d, di) => d.cats.forEach(c => c.photos.forEach((p, pi) => {
-      if (!p.time) { errors.push(`Hari ${di + 1} – ${c.name} foto #${pi + 1}: jam belum diisi.`); dupIds.add(p.id); return; }
+      if (!p.time) { errors.push(`Hari ${di + 1} – ${c.name} foto #${pi + 1}: jam belum diisi.`); emptyIds.add(p.id); return; }
       const k = d.date + ' ' + p.time;
-      (byDate[k] = byDate[k] || []).push({ p, label: `Hari ${di + 1} ${c.name} #${pi + 1}` });
+      (byTime[k] = byTime[k] || []).push(`Hari ${di + 1} ${c.name} #${pi + 1}`);
     })));
-    Object.entries(byDate).forEach(([k, arr]) => {
-      if (arr.length > 1) {
-        arr.forEach(a => dupIds.add(a.p.id));
-        const [date, time] = k.split(' ');
-        errors.push(`Jam ${time} dipakai ${arr.length}× pada ${fmtDate(date)}: ${arr.map(a => a.label).join(', ')}.`);
-      }
+    const same = Object.entries(byTime).filter(([, a]) => a.length > 1).map(([k, a]) => {
+      const [date, time] = k.split(' ');
+      return `${fmtDate(date)} jam ${time}: ${a.length} foto (${a.join(', ')})`;
     });
     const dates = S.days.map(d => d.date); const dd = dates.filter((x, i) => dates.indexOf(x) !== i);
     if (dd.length) errors.push(`Ada hari dengan tanggal yang sama (${[...new Set(dd)].map(fmtDate).join(', ')}).`);
-    return { errors, dupIds };
+    return { errors, emptyIds, same };
   }
   function renderValidation() {
-    const { errors, dupIds } = validate();
-    const total = countPhotos();
-    const fixable = dupIds.size > 0;
+    const { errors, emptyIds, same } = validate();
+    const total = countPhotos(), box = $('#validation');
+    const list = (a) => {
+      const ul = document.createElement('ul');
+      [...a.slice(0, 6), ...(a.length > 6 ? [`… dan ${a.length - 6} lainnya.`] : [])].forEach(t => {
+        const li = document.createElement('li'); li.textContent = t; ul.appendChild(li);
+      });
+      return ul;
+    };
     let html = errors.length
-      ? `<div class="msg err"><div class="msg-head"><b>⚠ ${errors.length} masalah jam foto</b>${fixable ? '<button class="small" id="btnFixTimes">Perbaiki otomatis</button>' : ''}</div>`
-        + `<ul>${errors.slice(0, 6).map(e => `<li>${e}</li>`).join('')}${errors.length > 6 ? `<li>… dan ${errors.length - 6} lainnya.</li>` : ''}</ul></div>`
-      : (total ? `<div class="msg ok">✓ ${total} foto, semua jam unik per tanggal.</div>` : '');
+      ? `<div class="msg err"><div class="msg-head"><b>⚠ ${errors.length} hal perlu diperbaiki</b>${emptyIds.size ? '<button class="small" id="btnFixTimes">Isi jam yang kosong</button>' : ''}</div></div>`
+      : (total ? `<div class="msg ok">✓ ${total} foto, semua sudah ada jamnya.</div>` : '');
+    if (same.length) html += '<details class="msg info"><summary>Ada foto dengan jam yang sama. Ini boleh, cek saja kalau tidak disengaja.</summary></details>';
     if (S.inbox.length) html += `<div class="msg warn">ℹ ${S.inbox.length} foto belum dikelompokkan dan <b>tidak ikut</b> ke dokumen. Seret ke kategorinya dulu.</div>`;
-    $('#validation').innerHTML = html;
-    const fb = $('#btnFixTimes'); if (fb) fb.onclick = fixConflicts;
-    $$('.photo').forEach(el => el.classList.toggle('dup', dupIds.has(el.dataset.id)));
+    const open = !!$('details[open]', box);
+    box.innerHTML = html;
+    if (errors.length) $('.err', box).appendChild(list(errors));
+    if (same.length) { $('.info', box).appendChild(list(same)); $('.info', box).open = open; }
+    const fb = $('#btnFixTimes'); if (fb) fb.onclick = fillEmptyTimes;
+    $$('.photo').forEach(el => el.classList.toggle('no-time', emptyIds.has(el.dataset.id)));
     updateSteps();
     return errors;
   }
-  // Isi ulang hanya jam yang bentrok/kosong; foto pertama dengan jam tsb dipertahankan.
-  function fixConflicts() {
-    const seen = new Set(); let n = 0;
+  function fillEmptyTimes() {
+    let n = 0;
     S.days.forEach(d => d.cats.forEach(c => {
-      const redo = [];
-      c.photos.forEach(p => {
-        const k = d.date + ' ' + p.time;
-        if (!p.time || seen.has(k)) { p.time = ''; redo.push(p); } else seen.add(k);
-      });
-      if (redo.length) { n += redo.length; assignTimes(d, c, redo); redo.forEach(p => seen.add(d.date + ' ' + p.time)); }
+      const empty = c.photos.filter(p => !p.time);
+      n += empty.length; assignTimes(d, c, empty);
     }));
     renderDays(); save();
-    toast(n ? `Jam ${n} foto sudah diperbaiki.` : 'Tidak ada jam yang perlu diperbaiki.');
+    toast(`Jam ${n} foto sudah diisi.`);
   }
 
   // ---------- STEP STATUS (✓) ----------
@@ -574,9 +576,6 @@
         const sameList = m.fromList === destList;
         if (!sameList && (!m.photo.time || m.fromDate !== day.date)) { m.photo.time = ''; needTime.push(m.photo); }
       });
-      // jam yang bentrok di tanggal tujuan juga diisi ulang
-      const used = usedTimes(day.date, new Set(photos));
-      photos.forEach(p => { if (p.time && used.has(toMin(p.time)) && !needTime.includes(p)) { p.time = ''; needTime.push(p); } });
       assignTimes(day, cat, needTime);
       if (cat.collapsed) cat.collapsed = false;
     }
@@ -816,7 +815,7 @@
       })()}
       ${cats}
       ${row('Total foto', countPhotos(), countPhotos() > 0)}
-      ${row('Validasi jam', errs.length ? errs.length + ' masalah — perbaiki di langkah 4' : 'OK, semua unik', !errs.length)}
+      ${row('Jam foto', errs.length ? errs.length + ' hal perlu diperbaiki di langkah 4' : 'OK, semua terisi', !errs.length)}
       ${row('Daftar Hadir / Lampiran', `${f.daftarHadir.length} / ${f.lampiran.length} file`)}
     </table>`;
   }
@@ -987,7 +986,7 @@
     const notes = [
       `Jumlah item: ${st.items.length}. Item terkait kategori foto: ${st.linked.length}. Item tanpa evidence foto: ${st.missing.length}.`,
       'Kolom Foto = jumlah foto evidence pada kategori terkait di seluruh hari; H1, H2, ... = hari kegiatan yang memiliki foto.',
-      'Setiap foto diberi watermark tanggal & jam pengambilan; jam tidak ada yang sama pada tanggal yang sama.',
+      'Setiap foto diberi watermark tanggal & jam.',
     ];
     if (st.missing.length) notes.push('Belum ada foto untuk: ' + st.missing.map(m => m.item).join('; ') + '.');
     y -= 14;
@@ -1115,7 +1114,7 @@
   });
   async function downloadZip() {
     const errs = renderValidation();
-    if (errs.length) { const r = await ask({ title: 'Ada jam foto yang bentrok', text: 'Tetap download foto dengan jam seperti sekarang?', buttons: [{ label: 'Batal', value: null }, { label: 'Tetap download', value: 'go', kind: 'primary' }] }); if (!r) return; }
+    if (errs.length) { const r = await ask({ title: 'Jam foto perlu dicek', text: 'Ada foto yang jamnya kosong atau hari dengan tanggal yang sama. Tetap download seperti sekarang?', buttons: [{ label: 'Batal', value: null }, { label: 'Tetap download', value: 'go', kind: 'primary' }] }); if (!r) return; }
     let k = 0; const total = countPhotos();
     if (!total) return toast('Belum ada foto di kategori mana pun.', { error: true });
     await runTask('Gagal membuat ZIP', async (prog) => {
@@ -1298,7 +1297,7 @@
     dx.para(dx.run('Catatan:', { bold: true, size: 8.5 }), { before: 12, after: 2 });
     [`Jumlah item: ${st.items.length}. Item terkait kategori foto: ${st.linked.length}. Item tanpa evidence foto: ${st.missing.length}.`,
       'Kolom Foto = jumlah foto evidence pada kategori terkait di seluruh hari; H1, H2, ... = hari kegiatan yang memiliki foto.',
-      'Setiap foto diberi watermark tanggal & jam pengambilan; jam tidak ada yang sama pada tanggal yang sama.']
+      'Setiap foto diberi watermark tanggal & jam.']
       .forEach(n => dx.para(dx.run('• ' + n, { size: 8.5 }), { after: 1 }));
     if (st.missing.length) dx.para(dx.run('• Belum ada foto untuk: ' + st.missing.map(m => m.item).join('; ') + '.', { size: 8.5, bold: true, color: 'B91C1C' }));
   }
@@ -1338,10 +1337,11 @@
   async function checkBeforeGenerate() {
     const errs = renderValidation();
     if (errs.length) {
-      const r = await ask({ title: 'Ada jam foto yang bentrok', text: `${errs.length} masalah jam foto harus diperbaiki dulu supaya tidak ada jam yang sama pada tanggal yang sama.`,
-        buttons: [{ label: 'Lihat di langkah 4', value: 'see' }, { label: 'Perbaiki otomatis', value: 'fix', kind: 'primary' }] });
-      if (r === 'fix') { fixConflicts(); if (validate().errors.length) { goStep(4); return false; } }
-      else { goStep(4); return false; }
+      const empty = validate().emptyIds.size;
+      const r = await ask({ title: 'Jam foto perlu dicek', text: empty ? `${empty} foto belum punya jam untuk watermark.` : errs[0],
+        buttons: [{ label: 'Lihat di langkah 4', value: 'see' }, ...(empty ? [{ label: 'Isi otomatis', value: 'fix', kind: 'primary' }] : [])] });
+      if (r === 'fix') fillEmptyTimes();
+      if (r !== 'fix' || validate().errors.length) { goStep(4); return false; }
     }
     if (S.inbox.length) {
       const r = await ask({ title: 'Ada foto belum dikelompokkan', text: `${S.inbox.length} foto belum dimasukkan ke kategori dan tidak akan ikut ke dokumen.`,

@@ -143,7 +143,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .cat-count { font-size: 12px; color: var(--muted); }
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin-top: 10px; }
 .photo { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
-.photo.dup { border-color: var(--danger); box-shadow: 0 0 0 2px #fecaca; }
+.photo.no-time { border-color: var(--danger); box-shadow: 0 0 0 2px #fecaca; }
 .photo .thumb { position: relative; aspect-ratio: 4/3; background: #1f2a28; }
 .photo .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .photo .wm { position: absolute; right: 6px; bottom: 4px; color: #fff; font-size: 10px; font-weight: 600; text-shadow: 0 0 3px #000, 0 0 2px #000; }
@@ -247,6 +247,8 @@ label.btn { display: inline-flex; flex-direction: row; align-items: center; font
 /* ---------- pesan validasi ---------- */
 .validation .msg-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .validation .msg ul { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
+.validation .info { background: var(--accent-soft); color: var(--accent-dark); }
+.validation .info summary { cursor: pointer; }
 .validation .warn { background: #fff7e6; color: #92400e; }
 
 /* ---------- tombol hasil (langkah 5) ---------- */

@@ -25,7 +25,7 @@ Gunakan Google Chrome atau Microsoft Edge versi terbaru. Tidak perlu login dan t
    - Bisa juga: klik beberapa foto untuk memilih, lalu pilih kategori dan klik **Pindahkan**.
    - Seret foto untuk mengubah urutan atau memindahkan ke kategori/hari lain. Klik foto untuk memperbesar.
    - Tanggal & jam watermark terisi otomatis dan bisa diubah per foto.
-   - **Jam tidak boleh sama pada tanggal yang sama.** Foto yang bentrok ditandai merah; klik **Perbaiki otomatis** untuk membereskannya.
+   - Beberapa foto boleh memakai jam yang sama; tool hanya memberi tahu. Yang wajib: setiap foto punya jam.
    - Langkah yang sudah lengkap ditandai ✓ di menu atas.
 5. **Lampiran & Generate:** upload Daftar Hadir / lampiran lain (opsional), klik **Pratinjau** untuk memeriksa hasilnya, lalu **Generate PDF** atau **Generate Word**.
    - **Word (.docx)** cocok kalau dokumen masih perlu dikoreksi: tabel ringkasan budget bisa diedit langsung, foto bisa dihapus/dipindah.
