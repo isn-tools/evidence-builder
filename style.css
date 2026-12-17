@@ -224,6 +224,15 @@ label.btn { display: inline-flex; flex-direction: row; align-items: center; font
 .validation .msg ul { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
 .validation .warn { background: #fff7e6; color: #92400e; }
 
+/* ---------- tombol hasil (langkah 5) ---------- */
+.outputs button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; }
+.outputs .b-zip { background: #fdf0d0; border-color: #efcf86; color: #7a4a06; }
+.outputs .b-zip:hover { background: #fae3ae; }
+.outputs .b-view { background: #d3ebe6; border-color: #8fcabf; color: var(--accent-dark); }
+.outputs .b-view:hover { background: #bfe1da; }
+.outputs .b-word { background: #2b579a; border-color: #2b579a; color: #fff; }
+.outputs .b-word:hover { background: #224679; }
+
 /* ---------- pratinjau dokumen ---------- */
 .preview { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: #dde5e2; }
 .pv-bar { display: flex; align-items: center; gap: 10px; padding: 10px 20px; background: #fff; border-bottom: 1px solid var(--line); }
@@ -254,6 +263,8 @@ label.btn { display: inline-flex; flex-direction: row; align-items: center; font
 .hidden { display: none !important; }
 
 @media (max-width: 720px) {
+  .outputs { flex-direction: column-reverse; }
+  .outputs button { width: 100%; }
   .pv-bar, .pv-jump { padding-left: 12px; padding-right: 12px; }
   .pv-pages { padding: 12px 8px 30px; }
   .hero { padding: 26px 22px; flex-direction: column-reverse; align-items: flex-start; gap: 18px; }
