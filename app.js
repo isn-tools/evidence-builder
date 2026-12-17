@@ -368,6 +368,14 @@
     let h = 0; for (const ch of norm(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     return PALETTE[h % PALETTE.length];
   }
+  const CAT_ICONS = [
+    [/snack|kopi|coffee|kudapan/, 'coffee'], [/makan|lunch|dinner|sarapan|breakfast|konsumsi/, 'meal'],
+    [/mobil|kendaraan|transport|bus|sewa/, 'car'], [/kamar|hotel|penginapan|room/, 'bed'], [/meeting|rapat|workshop|acara|pembukaan/, 'meeting'],
+  ];
+  function catIcon(name) {
+    const hit = CAT_ICONS.find(([re]) => re.test(norm(name)));
+    return hit ? hit[1] : 'tag';
+  }
   function findPhoto(id) {
     for (const d of S.days) for (const c of d.cats) for (const p of c.photos) if (p.id === id) return p;
     return S.inbox.find(p => p.id === id) || null;
@@ -413,7 +421,8 @@
     el.style.setProperty('--c', catColor(cat.name));
     el.classList.toggle('collapsed', !!cat.collapsed);
     el.classList.toggle('empty', !cat.photos.length);
-    $('.cat-no', el).textContent = ci + 1;
+    $('.cat-no', el).textContent = `${ci + 1}.`;
+    $('.cat-ic use', el).setAttribute('href', '#i-' + catIcon(cat.name));
     $('.cat-title', el).textContent = cat.name;
     $('.cat-count', el).textContent = cat.photos.length ? `${cat.photos.length} foto` : 'kosong';
     $('.cat-time', el).textContent = `${cat.start || '--:--'}–${cat.end || '--:--'}`;
@@ -426,7 +435,7 @@
     $('.btn-menu', el).onclick = (e) => { e.stopPropagation(); const open = menu.classList.contains('hidden'); closeMenus(); if (open) openMenu(menu); };
     menu.onclick = (e) => e.stopPropagation();
     const name = $('.cat-name', el); name.value = cat.name;
-    name.oninput = () => { cat.name = name.value; $('.cat-title', el).textContent = cat.name; el.style.setProperty('--c', catColor(cat.name)); save(); };
+    name.oninput = () => { cat.name = name.value; $('.cat-title', el).textContent = cat.name; el.style.setProperty('--c', catColor(cat.name)); $('.cat-ic use', el).setAttribute('href', '#i-' + catIcon(cat.name)); save(); };
     name.onchange = () => renderTrayTargets();
     const st = $('.cat-start', el), en = $('.cat-end', el), cols = $('.cat-cols', el);
     st.value = cat.start; en.value = cat.end; cols.value = cat.cols || '';
@@ -461,7 +470,7 @@
     const btn = menu.parentElement.getBoundingClientRect(), need = menu.offsetHeight + 12;
     const nav = $('.steps').getBoundingClientRect();
     if (innerHeight - btn.bottom < need && btn.top - Math.max(0, nav.bottom) >= need) menu.classList.add('up');
-    else menu.scrollIntoView({ block: 'nearest' });
+    menu.scrollIntoView({ block: 'nearest' });
   }
   function closeMenus() { $$('.cat .menu').forEach(m => m.classList.add('hidden')); }
 
@@ -768,6 +777,8 @@
   function goStep(n) {
     $$('[data-panel]').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== String(n)));
     $$('#steps button').forEach(b => b.classList.toggle('active', b.dataset.step === String(n)));
+    document.body.classList.toggle('at-home', n === 0);
+    if (n === 0) $('#btnStart').textContent = hasWork() ? 'Lanjutkan pekerjaan' : 'Mulai dokumen baru';
     if (n === 3) renderBudget();
     if (n === 5) renderSummary();
     if (n === 4) renderValidation();
@@ -1358,6 +1369,10 @@
     $('#btnWord').onclick = generateWord;
     $('#btnZip').onclick = downloadZip;
     $('#btnReset').onclick = resetAll;
+    $('#btnHome').onclick = () => goStep(0);
+    $('#btnStart').onclick = () => goStep(1);
+    $('#btnHomeOpen').onclick = () => $('#openProject').click();
+    goStep(hasWork() ? 1 : 0);
     if (typeof PDFLib === 'undefined') alert('Library PDF (lib/pdf-lib.min.js) tidak ditemukan.');
   }
   init();

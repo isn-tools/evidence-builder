@@ -4,13 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Evidence Builder</title>
+<meta name="description" content="Nota Dinas, Plan Budget, dan foto kegiatan jadi satu dokumen PDF atau Word.">
+<meta name="theme-color" content="#0f766e">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Evidence Builder">
+<meta property="og:description" content="Nota Dinas, Plan Budget, dan foto kegiatan jadi satu dokumen PDF atau Word.">
+<meta property="og:url" content="https://isn-tools.github.io/evidence-builder/">
+<meta property="og:image" content="https://isn-tools.github.io/evidence-builder/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg class="sprite" width="0" height="0" aria-hidden="true">
+  <symbol id="logo" viewBox="0 0 48 48"><rect width="48" height="48" rx="11" fill="#0f766e"/><rect x="9" y="12" width="26" height="22" rx="3" fill="#fff"/><circle cx="16" cy="19" r="2.5" fill="#f2b84b"/><path d="M11 31l7-7 5 5 4-4 6 6z" fill="#0f766e"/><circle cx="35" cy="34" r="8" fill="#f2b84b" stroke="#0f766e" stroke-width="2"/><path d="M31.5 34l2.5 2.5 4.5-5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-budget" viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M4 18l6-5 4 3 3-3 4 4"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M4 20h16"/></symbol>
+  <symbol id="i-meeting" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1M16 5.200a3 3 0 0 1 0 5.600M18 14.500a5 5 0 0 1 3 4.500v1"/></symbol>
+  <symbol id="i-coffee" viewBox="0 0 24 24"><path d="M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.500a2.500 2.500 0 0 1 0 5H17M8 3v3M12 3v3"/></symbol>
+  <symbol id="i-meal" viewBox="0 0 24 24"><path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21v-7h-3V8c0-3 1.500-5 3-5z"/></symbol>
+  <symbol id="i-car" viewBox="0 0 24 24"><path d="M4 16v-4l2-5.500A2 2 0 0 1 8 5h8a2 2 0 0 1 2 1.500l2 5.500v4zM4 12h16"/><circle cx="7.500" cy="17" r="2"/><circle cx="16.500" cy="17" r="2"/></symbol>
+  <symbol id="i-bed" viewBox="0 0 24 24"><path d="M3 19V6M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="12" r="1.800"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.500" cy="8.500" r="1"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+</svg>
 <header class="topbar">
-  <div>
-    <h1>Evidence Builder</h1>
-    <p class="sub">Nota Dinas → Plan Budget → Foto per kategori → Dokumen evidence (PDF) untuk Finance</p>
+  <div class="brand">
+    <button id="btnHome" class="brand-logo" aria-label="Ke halaman depan" title="Ke halaman depan"><svg aria-hidden="true"><use href="#logo"/></svg></button>
+    <div>
+      <h1>Evidence Builder</h1>
+      <p class="sub">Dokumen evidence kegiatan untuk Finance</p>
+    </div>
   </div>
   <div class="topbar-actions">
     <span id="saveStatus" class="muted"></span>
@@ -21,14 +51,36 @@
 </header>
 
 <nav class="steps" id="steps">
-  <button data-step="1" class="active"><b>1</b> Info Kegiatan</button>
-  <button data-step="2"><b>2</b> Nota Dinas</button>
-  <button data-step="3"><b>3</b> Plan Budget</button>
-  <button data-step="4"><b>4</b> Foto Evidence</button>
-  <button data-step="5"><b>5</b> Lampiran &amp; Generate</button>
+  <button data-step="1" class="active"><b>1</b><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg> Info Kegiatan</button>
+  <button data-step="2"><b>2</b><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg> Nota Dinas</button>
+  <button data-step="3"><b>3</b><svg class="ic" aria-hidden="true"><use href="#i-budget"/></svg> Plan Budget</button>
+  <button data-step="4"><b>4</b><svg class="ic" aria-hidden="true"><use href="#i-photo"/></svg> Foto Evidence</button>
+  <button data-step="5"><b>5</b><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg> Lampiran &amp; Generate</button>
 </nav>
 
 <main>
+  <!-- HALAMAN DEPAN -->
+  <section class="panel home hidden" data-panel="0">
+    <div class="hero">
+      <div>
+        <h2>Susun dokumen evidence kegiatan dengan rapi</h2>
+        <p>Unggah berkas dan foto, jam watermark diatur otomatis, lalu unduh PDF atau Word.</p>
+        <div class="hero-actions">
+          <button class="primary" id="btnStart">Mulai dokumen baru</button>
+          <button id="btnHomeOpen">Buka file proyek</button>
+        </div>
+      </div>
+      <svg class="hero-logo" aria-hidden="true"><use href="#logo"/></svg>
+    </div>
+    <ol class="how">
+      <li><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg><b>1. Nota Dinas</b><span>Unggah PDF atau hasil scan</span></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-budget"/></svg><b>2. Plan Budget</b><span>Unggah file, isi tabel bila perlu</span></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-photo"/></svg><b>3. Foto Evidence</b><span>Kelompokkan foto per kategori</span></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg><b>4. PDF atau Word</b><span>Unduh dokumen untuk Finance</span></li>
+    </ol>
+    <p class="privacy"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>File dan foto diproses di browser Anda, tidak dikirim ke server.</p>
+  </section>
+
   <!-- STEP 1 -->
   <section class="panel" data-panel="1">
     <h2>Info Kegiatan</h2>
@@ -200,6 +252,7 @@
     <div class="cat-head">
       <button class="cat-toggle" aria-expanded="true">
         <span class="chev" aria-hidden="true">▾</span>
+        <span class="cat-ic"><svg class="ic" aria-hidden="true"><use/></svg></span>
         <span class="cat-no"></span>
         <span class="cat-title"></span>
       </button>

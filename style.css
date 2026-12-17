@@ -17,6 +17,30 @@ body { margin: 0; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: var(
 .topbar button.ghost:hover { background: rgba(255,255,255,.12); }
 .muted { color: var(--muted); }
 
+/* ---------- logo & ikon ---------- */
+.sprite { position: absolute; }
+.ic { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -4px; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-logo { padding: 0; border: 1px solid rgba(255,255,255,.45); border-radius: 11px; background: none; line-height: 0; }
+.brand-logo:hover { background: none; border-color: #fff; }
+.brand-logo svg { width: 42px; height: 42px; }
+
+/* ---------- halaman depan ---------- */
+.at-home .steps, .at-home .topbar-actions { display: none; }
+.panel.home { padding: 0; overflow: hidden; }
+.hero { display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 44px 48px; background: var(--accent-soft); }
+.panel .hero h2 { margin: 0 0 10px; font-size: 28px; line-height: 1.25; color: var(--accent-dark); text-wrap: balance; }
+.hero p { margin: 0 0 22px; font-size: 16px; max-width: 46ch; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.hero-actions button { padding: 11px 20px; font-size: 15px; }
+.hero-logo { width: 168px; height: 168px; flex: none; }
+.how { list-style: none; margin: 0; padding: 26px 48px 10px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+.how li { display: flex; flex-direction: column; gap: 3px; }
+.how .ic { width: 26px; height: 26px; color: var(--accent); margin-bottom: 6px; }
+.how span { color: var(--muted); font-size: 13px; }
+.privacy { margin: 0; padding: 16px 48px 24px; color: var(--muted); font-size: 13px; }
+.privacy .ic { margin-right: 6px; }
+
 /* ---------- steps ---------- */
 .steps { display: flex; gap: 8px; padding: 12px 28px; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; position: sticky; top: 0; z-index: 5; }
 .steps button { border: 1px solid var(--line); background: #fff; border-radius: 20px; padding: 5px 14px 5px 5px; cursor: pointer; color: var(--muted); font-weight: 600; }
@@ -86,7 +110,8 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .cat { --c: var(--accent); padding: 12px 0; border-bottom: 1px solid var(--line); }
 .cat:last-child { border-bottom: 0; }
 .cat-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.cat-no { font-weight: 700; min-width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; background: var(--c); color: #fff; font-size: 12px; }
+.cat-no { color: var(--muted); }
+.cat-ic { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--c); color: #fff; }
 .cat-count { font-size: 12px; color: var(--muted); }
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin-top: 10px; }
 .photo { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
@@ -213,11 +238,18 @@ label.btn { display: inline-flex; flex-direction: row; align-items: center; font
 .hidden { display: none !important; }
 
 @media (max-width: 720px) {
+  .hero { padding: 26px 22px; flex-direction: column-reverse; align-items: flex-start; gap: 18px; }
+  .panel .hero h2 { font-size: 23px; }
+  .day-head { flex-wrap: wrap; gap: 8px; }
+  .hero-logo { width: 84px; height: 84px; }
+  .how { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 22px 22px 6px; gap: 18px; }
+  .privacy { padding: 14px 22px 20px; }
+  .steps .ic { display: none; }
   .grid2 { grid-template-columns: minmax(0, 1fr); }
   .topbar { flex-wrap: wrap; gap: 10px; }
   .cat-time { display: none; }
   .cat-head { flex-wrap: nowrap; }
-  .cat-toggle { min-width: 0; }
+  .cat-toggle { min-width: 0; text-align: left; }
   .cat-count, .menu-wrap { flex-shrink: 0; }
   .menu { width: min(280px, calc(100vw - 96px)); }
 }
