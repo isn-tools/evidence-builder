@@ -329,6 +329,7 @@
   // ---------- RENDER: FILE LISTS ----------
   function renderFileList(key) {
     const ul = $('#list-' + key), arr = S.files[key];
+    markDrop($(`.drop[data-target="${key}"]`), arr.length > 0);
     ul.innerHTML = '';
     arr.forEach((f, i) => {
       const li = document.createElement('li');
@@ -348,6 +349,7 @@
       ul.appendChild(li);
     });
   }
+  const markDrop = (el, filled) => el.classList.toggle('has-files', filled);
   function wireDrop(el, onFiles) {
     const input = $('input', el);
     input.onchange = () => { const fs = [...input.files]; input.value = ''; if (fs.length) onFiles(fs); };
@@ -598,9 +600,10 @@
     return out;
   }
   async function addToTray(files) {
-    const label = $('#trayDrop span'), orig = label.textContent;
-    const ps = await processImages(files, (i, n) => { label.textContent = `Memproses ${i}/${n}…`; });
-    label.textContent = orig;
+    const zone = $('#trayDrop'); zone.classList.add('busy');
+    let ps;
+    try { ps = await processImages(files, (i, n) => { $('.t-busy', zone).textContent = `Memproses foto ${i} dari ${n}…`; }); }
+    finally { zone.classList.remove('busy'); }
     // urutkan berdasar waktu kamera, lalu nama file
     ps.sort((a, b) => ((a.exif ? a.exif.date + a.exif.time : '~') + a.name).localeCompare((b.exif ? b.exif.date + b.exif.time : '~') + b.name, undefined, { numeric: true }));
     S.inbox.push(...ps);
@@ -627,6 +630,7 @@
     S.inbox.forEach(p => grid.appendChild(renderPhoto(p, null)));
     $('#trayCount').textContent = S.inbox.length;
     tray.classList.toggle('has-items', S.inbox.length > 0);
+    markDrop($('#trayDrop'), S.inbox.length > 0);
     renderTrayTargets(); updateTrayTools();
   }
   function wireTray() {
@@ -786,6 +790,7 @@
     $$('[data-panel]').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== String(n)));
     $$('#steps button').forEach(b => b.classList.toggle('active', b.dataset.step === String(n)));
     document.body.classList.toggle('at-home', n === 0);
+    if (n !== 5) $('#result').replaceChildren(); // hasil lama bisa tidak sesuai lagi setelah data diubah
     if (n === 0) $('#btnStart').textContent = hasWork() ? 'Lanjutkan pekerjaan' : 'Mulai dokumen baru';
     if (n === 3) renderBudget();
     if (n === 5) renderSummary();
@@ -900,7 +905,7 @@
             const w = rowH * r.w / r.h;
             page.drawImage(img, { x, y: y - rowH, width: w, height: rowH });
             x += w + GAP;
-            progress(`Memasang foto ${++done}/${total}…`);
+            progress(`Memasang foto ${++done} dari ${total}…`, done / total);
           }
           y -= rowH + GAP;
         }
@@ -998,40 +1003,68 @@
   async function buildPdf(prog) {
     const out = await PDFLib.PDFDocument.create(), sections = [];
     out.setTitle(S.meta.title || 'Evidence'); out.setCreator('Evidence Builder');
-    const part = async (label, msg, fn) => {
-      prog(msg);
+    const part = async (label, msg, frac, fn) => {
+      prog(msg, frac);
       const from = out.getPageCount(); await fn();
       if (out.getPageCount() > from) sections.push({ label, page: from });
     };
-    await part('Nota Dinas', 'Menggabungkan Nota Dinas…', () => appendFiles(out, S.files.notaDinas));
-    if (S.includeBudget) await part('Plan Budget', 'Menggabungkan Plan Budget…', () => appendFiles(out, S.files.budget));
-    if (S.includeBudgetSummary && S.budgetItems.length) await part('Ringkasan Budget', 'Membuat ringkasan budget…', () => buildBudgetSummary(out));
-    await part('Foto Evidence', 'Menyusun foto evidence…', () => buildEvidence(out, prog));
-    await part('Daftar Hadir', 'Menggabungkan lampiran…', () => appendFiles(out, S.files.daftarHadir));
-    await part('Lampiran', 'Menggabungkan lampiran…', () => appendFiles(out, S.files.lampiran));
-    prog('Menyimpan PDF…');
+    await part('Nota Dinas', 'Menggabungkan Nota Dinas…', 0.03, () => appendFiles(out, S.files.notaDinas));
+    if (S.includeBudget) await part('Plan Budget', 'Menggabungkan Plan Budget…', 0.07, () => appendFiles(out, S.files.budget));
+    if (S.includeBudgetSummary && S.budgetItems.length) await part('Ringkasan Budget', 'Membuat ringkasan budget…', 0.1, () => buildBudgetSummary(out));
+    await part('Foto Evidence', 'Menyusun foto evidence…', 0.12, () => buildEvidence(out, (t, f) => prog(t, 0.12 + 0.73 * f)));
+    await part('Daftar Hadir', 'Menggabungkan lampiran…', 0.86, () => appendFiles(out, S.files.daftarHadir));
+    await part('Lampiran', 'Menggabungkan lampiran…', 0.9, () => appendFiles(out, S.files.lampiran));
+    prog('Menyimpan PDF…', 0.94);
     const bytes = await out.save();
     const name = (S.meta.title || 'Evidence').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.pdf';
     return { bytes, name, pages: out.getPageCount(), sections, size: (bytes.length / 1048576).toFixed(1) + ' MB' };
   }
   function savePdf(r) {
     download(new Blob([r.bytes], { type: 'application/pdf' }), r.name);
-    $('#progress').textContent = `Selesai: ${r.name} (${r.size}, ${r.pages} halaman)`;
-    markGenerated(); toast('Dokumen PDF selesai dibuat.');
+    markGenerated();
+    showResult({ icon: 'doc', title: 'PDF selesai dibuat', name: r.name, meta: `${r.pages} halaman, ${r.size}`,
+      tip: 'File ada di folder unduhan. Periksa sebentar isinya, lalu kirim ke Finance. Simpan juga file proyeknya kalau mungkin perlu revisi.', project: true });
   }
-  async function withPdf(btn, use) {
-    if (!(await checkBeforeGenerate())) return;
-    btn.disabled = true;
-    const prog = (t) => { $('#progress').textContent = t; };
-    try { await use(await buildPdf(prog), prog); }
-    catch (e) { console.error(e); prog(''); toast('Gagal membuat PDF: ' + e.message, { error: true }); }
-    finally { btn.disabled = false; }
+  // ---------- PROSES & HASIL ----------
+  function showProgress(text, frac) {
+    $('#progress').classList.remove('hidden');
+    $('#pgLabel').textContent = text;
+    if (frac === undefined) return; // tahap tanpa hitungan: posisi bilah tetap
+    const pct = Math.round(frac * 100);
+    $('#pgBar').style.width = pct + '%'; $('#pgPct').textContent = pct + '%'; $('#pgTrack').setAttribute('aria-valuenow', pct);
   }
-  const generate = () => withPdf($('#btnGenerate'), savePdf);
+  function showResult({ icon, title, name, meta, tip, project }) {
+    const el = document.createElement('div'); el.className = 'result';
+    el.innerHTML = `<span class="res-ic"><svg class="ic" width="26" height="26" aria-hidden="true"><use href="#i-${icon}"/></svg></span>
+      <div class="res-body"><h3></h3><p class="res-name"></p><p class="res-tip"></p></div>`;
+    $('h3', el).textContent = title;
+    const size = document.createElement('span'); size.textContent = ` (${meta})`;
+    $('.res-name', el).append(name, size); $('.res-tip', el).textContent = tip;
+    if (project) {
+      const b = document.createElement('button'); b.textContent = 'Simpan file proyek'; b.onclick = saveProject; el.appendChild(b);
+    }
+    $('#result').replaceChildren(el);
+    if ($('[data-panel="5"]').classList.contains('hidden')) toast(title + '.');
+    else el.scrollIntoView({ block: 'nearest' });
+  }
+  // Satu proses dalam satu waktu: semua tombol hasil dikunci sampai selesai.
+  async function runTask(failText, fn) {
+    const btns = $$('.outputs button:not([data-next])');
+    if (btns.some(b => b.disabled)) return;
+    btns.forEach(b => { b.disabled = true; });
+    $('#result').replaceChildren(); showProgress('Menyiapkan…', 0); $('#progress').scrollIntoView({ block: 'nearest' });
+    try { const finish = await fn(showProgress); $('#progress').classList.add('hidden'); if (finish) finish(); }
+    catch (e) { console.error(e); toast(`${failText}: ${e.message}`, { error: true }); }
+    finally { $('#progress').classList.add('hidden'); btns.forEach(b => { b.disabled = false; }); }
+  }
+  async function withPdf(use) {
+    if (await checkBeforeGenerate()) await runTask('Gagal membuat PDF', async (prog) => use(await buildPdf(prog), prog));
+  }
+  const generate = () => withPdf((r) => () => savePdf(r));
 
   // ---------- PRATINJAU ----------
-  const preview = () => withPdf($('#btnPreview'), async (r, prog) => {
-    prog('Menyiapkan pratinjau…');
+  const preview = () => withPdf(async (r, prog) => {
+    prog('Menyiapkan pratinjau…', 0.97);
     await ensurePdfJs();
     const doc = await window.pdfjsLib.getDocument({ data: r.bytes.slice() }).promise;
     const box = $('#preview'), list = $('#pvPages'), jump = $('#pvJump'), heads = [];
@@ -1049,7 +1082,6 @@
       jump.appendChild(b);
     });
     $('#pvInfo').textContent = `${r.pages} halaman, ${r.size}`;
-    prog('');
     box.classList.remove('hidden'); document.body.classList.add('no-scroll'); list.scrollTop = 0; $('#pvClose').focus();
 
     // hanya halaman di sekitar layar yang digambar, supaya dokumen panjang tetap ringan
@@ -1084,24 +1116,28 @@
   async function downloadZip() {
     const errs = renderValidation();
     if (errs.length) { const r = await ask({ title: 'Ada jam foto yang bentrok', text: 'Tetap download foto dengan jam seperti sekarang?', buttons: [{ label: 'Batal', value: null }, { label: 'Tetap download', value: 'go', kind: 'primary' }] }); if (!r) return; }
-    const files = [];
     let k = 0; const total = countPhotos();
-    for (let di = 0; di < S.days.length; di++) {
-      const d = S.days[di];
-      for (let ci = 0; ci < d.cats.length; ci++) {
-        const c = d.cats[ci];
-        for (let pi = 0; pi < c.photos.length; pi++) {
-          const p = c.photos[pi];
-          $('#progress').textContent = `Watermark ${++k}/${total}…`;
-          const r = await renderWatermarked(p, d.date, MAX_PX, 0.92);
-          const safeName = c.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_');
-          files.push({ name: `Hari${di + 1}_${d.date}/${pad(ci + 1)}_${safeName}/${pad(pi + 1)}_${(p.time || '').replace(':', '')}.jpg`, data: r.bytes });
+    if (!total) return toast('Belum ada foto di kategori mana pun.', { error: true });
+    await runTask('Gagal membuat ZIP', async (prog) => {
+      const files = [];
+      for (let di = 0; di < S.days.length; di++) {
+        const d = S.days[di];
+        for (let ci = 0; ci < d.cats.length; ci++) {
+          const c = d.cats[ci];
+          for (let pi = 0; pi < c.photos.length; pi++) {
+            const p = c.photos[pi];
+            prog(`Memberi watermark foto ${++k} dari ${total}…`, 0.95 * k / total);
+            const r = await renderWatermarked(p, d.date, MAX_PX, 0.92);
+            const safeName = c.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_');
+            files.push({ name: `Hari${di + 1}_${d.date}/${pad(ci + 1)}_${safeName}/${pad(pi + 1)}_${(p.time || '').replace(':', '')}.jpg`, data: r.bytes });
+          }
         }
       }
-    }
-    if (!files.length) { $('#progress').textContent = ''; return toast('Belum ada foto di kategori mana pun.', { error: true }); }
-    download(MiniZip.makeZip(files), 'foto-evidence-watermark.zip');
-    $('#progress').textContent = `ZIP berisi ${files.length} foto siap.`;
+      const zip = MiniZip.makeZip(files), name = 'foto-evidence-watermark.zip';
+      download(zip, name);
+      return () => showResult({ icon: 'photo', title: 'Foto selesai dikemas', name, meta: `${files.length} foto, ${(zip.size / 1048576).toFixed(1)} MB`,
+        tip: 'File ada di folder unduhan. Foto sudah ber-watermark dan tersusun per hari dan kategori.' });
+    });
   }
   // ---------- WORD (.docx) GENERATION ----------
   // Tata letak sama dengan PDF (satuan point), A4 dengan margin yang sama.
@@ -1292,7 +1328,7 @@
             const r = await renderWatermarked(row[k], day.date, PDF_PX, q, rowH);
             if (k) runs.push(`<w:r><w:rPr><w:sz w:val="${GAP * 2}"/></w:rPr><w:t xml:space="preserve">  </w:t></w:r>`);
             runs.push(dx.image(r.bytes, rowH * r.w / r.h, rowH));
-            prog(`Memasang foto ${++done}/${total}…`);
+            prog(`Memasang foto ${++done} dari ${total}…`, done / total);
           }
           dx.para(runs, { align: 'center', after: 8, keepLines: true });
         }
@@ -1321,26 +1357,23 @@
   const markGenerated = () => { S.generatedAt = new Date().toISOString(); save(); updateSteps(); };
   async function generateWord() {
     if (!(await checkBeforeGenerate())) return;
-    const btn = $('#btnWord'); btn.disabled = true;
-    const prog = (t) => { $('#progress').textContent = t; };
-    try {
+    await runTask('Gagal membuat Word', async (prog) => {
       const dx = DocxWriter();
-      prog('Memproses Nota Dinas…'); await docxAttachments(dx, S.files.notaDinas, prog);
-      if (S.includeBudget) { prog('Memproses Plan Budget…'); await docxAttachments(dx, S.files.budget, prog); }
+      prog('Memproses Nota Dinas…', 0.03); await docxAttachments(dx, S.files.notaDinas, prog);
+      if (S.includeBudget) { prog('Memproses Plan Budget…', 0.09); await docxAttachments(dx, S.files.budget, prog); }
       if (S.includeBudgetSummary && S.budgetItems.length) docxBudgetSummary(dx);
-      await docxEvidence(dx, prog);
-      prog('Memproses lampiran…');
+      await docxEvidence(dx, (t, f) => prog(t, 0.15 + 0.65 * f));
+      prog('Memproses lampiran…', 0.82);
       await docxAttachments(dx, S.files.daftarHadir, prog);
       await docxAttachments(dx, S.files.lampiran, prog);
-      prog('Menyimpan Word…');
+      prog('Menyimpan Word…', 0.95);
       const blob = dx.build(S.meta.title || 'Evidence');
       const name = (S.meta.title || 'Evidence').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.docx';
       download(new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), name);
-      prog(`Selesai: ${name} (${(blob.size / 1048576).toFixed(1)} MB, ${dx.media.length} gambar)`);
-      markGenerated(); toast('Dokumen Word selesai dibuat.');
-    } catch (e) {
-      console.error(e); prog(''); toast('Gagal membuat Word: ' + e.message, { error: true });
-    } finally { btn.disabled = false; }
+      markGenerated();
+      return () => showResult({ icon: 'doc', title: 'Word selesai dibuat', name, meta: `${dx.media.length} gambar, ${(blob.size / 1048576).toFixed(1)} MB`,
+        tip: 'File ada di folder unduhan dan masih bisa disunting di Word. Simpan juga file proyeknya kalau mungkin perlu revisi.', project: true });
+    });
   }
 
   // ---------- FILE PROYEK (.evidence) ----------

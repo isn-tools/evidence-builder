@@ -96,7 +96,25 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .drop { position: relative; border: 2px dashed #c9d4d0; border-radius: 10px; padding: 24px; text-align: center; color: var(--muted); cursor: pointer; background: #f8fbfa; }
 .drop:hover, .drop.over { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.drop > input { z-index: 1; }
+.drop > :not(input) { pointer-events: none; }
 .drop.small { padding: 10px; margin-top: 10px; }
+.drop:not(.small) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 26px 20px; }
+.drop > .ic { width: 30px; height: 30px; padding: 9px; box-sizing: content-box; border-radius: 50%; color: var(--accent); background: var(--accent-soft); stroke-width: 1.6; }
+.drop:hover > .ic, .drop.over > .ic { background: #fff; }
+.drop-text { font-weight: 600; color: var(--ink); }
+.drop-text u { color: var(--accent); text-underline-offset: 3px; }
+.drop-text small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.t-touch, .t-more, .t-over, .drop.over .t-first, .drop.over .t-more, .drop.has-files .t-first { display: none; }
+.drop.has-files .t-more, .drop.over .t-over { display: inline; }
+.drop.has-files.over .t-more { display: none; }
+.drop.over { border-style: solid; }
+.t-busy, .drop.busy .drop-text > :not(.t-busy) { display: none !important; }
+.drop.busy .t-busy { display: inline !important; }
+.drop.has-files:not(.small) { flex-direction: row; gap: 10px; padding: 10px 16px; }
+.drop.has-files > .ic { width: 18px; height: 18px; padding: 6px; }
+.drop.has-files small { display: none; }
+@media (hover: none), (max-width: 720px) { .t-mouse { display: none; } .t-touch { display: inline; } }
 .filelist { list-style: none; padding: 0; margin: 12px 0 0; }
 .filelist li { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; }
 .filelist li .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -190,8 +208,7 @@ label.btn { display: inline-flex; flex-direction: row; align-items: center; font
 .tray-grid:empty { display: none; }
 .tray-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); max-height: 340px; overflow-y: auto; padding: 2px; }
 .tray-grid .photo .bar button { padding: 2px 5px; }
-.tray .drop { margin-top: 10px; padding: 16px; }
-.tray.has-items .drop { padding: 10px; }
+.tray .drop { margin-top: 10px; }
 
 /* ---------- kategori ---------- */
 .cat-head { display: flex; gap: 10px; align-items: center; }
@@ -241,6 +258,34 @@ label.btn { display: inline-flex; flex-direction: row; align-items: center; font
 .outputs .b-word { background: #2b579a; border-color: #2b579a; color: #fff; }
 .outputs .b-word:hover { background: #224679; }
 
+/* ---------- proses & hasil ---------- */
+.progress { margin-top: 18px; padding: 14px 16px; border: 1px solid var(--accent-line); border-radius: 10px; background: var(--accent-soft); }
+.pg-text { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: var(--accent-dark); font-variant-numeric: tabular-nums; }
+.pg-track { height: 8px; border-radius: 4px; background: #fff; overflow: hidden; }
+#pgBar { width: 0; height: 100%; border-radius: 4px; background: var(--accent); transition: width .2s ease-out; }
+.result { display: flex; align-items: center; gap: 16px; margin-top: 18px; padding: 16px 18px; border: 1px solid var(--accent-line); border-radius: 10px; background: var(--accent-soft); }
+.res-ic { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--accent); color: #fff; }
+.res-ic .ic { width: 26px; height: 26px; }
+.res-body { flex: 1; min-width: 0; }
+.result h3 { margin: 0; font-size: 15px; color: var(--accent-dark); }
+.result p { margin: 2px 0 0; }
+.res-name { font-weight: 600; overflow-wrap: anywhere; }
+.res-name span { font-weight: 400; color: var(--muted); }
+.res-tip { font-size: 13px; color: var(--muted); }
+.result button { flex: none; }
+
+/* ---------- gerakan halus ---------- */
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+.panel, .result, .modal { animation: rise .2s ease-out; }
+.modal-back, .lightbox, .preview, .menu { animation: fade .15s ease-out; }
+.toast { animation: toast-in .2s ease-out; }
+button, label.btn, .drop, .drop > .ic { transition: background-color .15s, border-color .15s, color .15s; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
 /* ---------- pratinjau dokumen ---------- */
 .preview { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: #dde5e2; }
 .pv-bar { display: flex; align-items: center; gap: 10px; padding: 10px 20px; background: #fff; border-bottom: 1px solid var(--line); }
@@ -273,6 +318,8 @@ label.btn { display: inline-flex; flex-direction: row; align-items: center; font
 @media (max-width: 720px) {
   .outputs { flex-direction: column-reverse; }
   .outputs button { width: 100%; }
+  .result { flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+  .result button { width: 100%; }
   .pv-bar, .pv-jump { padding-left: 12px; padding-right: 12px; }
   .pv-pages { padding: 12px 8px 30px; }
   .hero { padding: 26px 22px; flex-direction: column-reverse; align-items: flex-start; gap: 18px; }

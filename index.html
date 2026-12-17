@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/icon-180.png">
-<link rel="stylesheet" href="style.css?v=80799c52">
+<link rel="stylesheet" href="style.css?v=18cadb81">
 </head>
 <body>
 <svg class="sprite" width="0" height="0" aria-hidden="true">
@@ -37,6 +37,7 @@
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 18V6a1 1 0 0 1 1-1h5l2 2.500h8a1 1 0 0 1 1 1V11"/><path d="M3 18.500 6 11h16l-3 7.500a1 1 0 0 1-1 .5H3.500z"/></symbol>
   <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.600-5.900L4 8.500"/><path d="M4 4v4.500h4.500"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.300 2.800 2.800L16 9.500"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M7 18a4.500 4.500 0 0 1-.6-8.960 6 6 0 0 1 11.500 1.500A3.800 3.800 0 0 1 17.500 18"/><path d="M12 20v-8M9 14.500l3-3 3 3"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
 </svg>
 <header class="topbar">
@@ -113,10 +114,10 @@
   <!-- STEP 2 -->
   <section class="panel hidden" data-panel="2">
     <h2>Upload Nota Dinas</h2>
-    <p class="muted">PDF atau gambar hasil scan (JPG/PNG). Akan ditaruh di halaman paling depan dokumen.</p>
+    <p class="muted">Akan ditaruh di halaman paling depan dokumen.</p>
     <div class="drop" data-target="notaDinas">
-      <input type="file" accept="application/pdf,image/*" multiple>
-      <span>Klik atau tarik file ke sini</span>
+      <input type="file" accept="application/pdf,image/*" multiple aria-label="Unggah Nota Dinas">
+      <svg class="ic" width="30" height="30" aria-hidden="true"><use href="#i-upload"/></svg><span class="drop-text"><span class="t-first"><span class="t-mouse">Tarik file ke sini atau <u>pilih file</u></span><span class="t-touch">Ketuk untuk memilih file</span></span><span class="t-more">Tambah file lagi</span><span class="t-over">Lepaskan di sini</span><small>PDF, JPG, atau PNG. Boleh lebih dari satu.</small></span>
     </div>
     <ul class="filelist" id="list-notaDinas"></ul>
     <div class="actions"><button data-next="1" class="ghost">← Kembali</button><button class="primary" data-next="3">Lanjut ke Plan Budget →</button></div>
@@ -125,10 +126,10 @@
   <!-- STEP 3 -->
   <section class="panel hidden" data-panel="3">
     <h2>Upload Plan Budget</h2>
-    <p class="muted">PDF atau gambar. Pilih apakah ikut dimasukkan ke dokumen final (setelah Nota Dinas).</p>
+    <p class="muted">Pilih apakah ikut dimasukkan ke dokumen final (setelah Nota Dinas).</p>
     <div class="drop" data-target="budget">
-      <input type="file" accept="application/pdf,image/*" multiple>
-      <span>Klik atau tarik file ke sini</span>
+      <input type="file" accept="application/pdf,image/*" multiple aria-label="Unggah Plan Budget">
+      <svg class="ic" width="30" height="30" aria-hidden="true"><use href="#i-upload"/></svg><span class="drop-text"><span class="t-first"><span class="t-mouse">Tarik file ke sini atau <u>pilih file</u></span><span class="t-touch">Ketuk untuk memilih file</span></span><span class="t-more">Tambah file lagi</span><span class="t-over">Lepaskan di sini</span><small>PDF, JPG, atau PNG. Boleh lebih dari satu.</small></span>
     </div>
     <ul class="filelist" id="list-budget"></ul>
     <label class="check"><input type="checkbox" id="includeBudget" checked> Sertakan file Plan Budget di dokumen final</label>
@@ -184,7 +185,7 @@
       <div class="photos tray-grid" id="trayGrid" data-drop="tray"></div>
       <div class="drop" id="trayDrop">
         <input type="file" accept="image/*" multiple aria-label="Upload banyak foto sekaligus">
-        <span>Upload banyak foto sekaligus: klik atau tarik file ke sini</span>
+        <svg class="ic" width="30" height="30" aria-hidden="true"><use href="#i-photo"/></svg><span class="drop-text"><span class="t-first"><span class="t-mouse">Tarik foto ke sini atau <u>pilih foto</u></span><span class="t-touch">Ketuk untuk memilih foto</span></span><span class="t-more">Tambah foto lagi</span><span class="t-busy"></span><span class="t-over">Lepaskan di sini</span><small>Bisa banyak foto sekaligus, lalu kelompokkan ke kategorinya.</small></span>
       </div>
     </div>
 
@@ -200,16 +201,16 @@
       <div>
         <h3>Daftar Hadir</h3>
         <div class="drop" data-target="daftarHadir">
-          <input type="file" accept="application/pdf,image/*" multiple>
-          <span>PDF / scan daftar hadir</span>
+          <input type="file" accept="application/pdf,image/*" multiple aria-label="Unggah Daftar Hadir">
+          <svg class="ic" width="30" height="30" aria-hidden="true"><use href="#i-upload"/></svg><span class="drop-text"><span class="t-first"><span class="t-mouse">Tarik file ke sini atau <u>pilih file</u></span><span class="t-touch">Ketuk untuk memilih file</span></span><span class="t-more">Tambah file lagi</span><span class="t-over">Lepaskan di sini</span><small>PDF atau hasil scan daftar hadir.</small></span>
         </div>
         <ul class="filelist" id="list-daftarHadir"></ul>
       </div>
       <div>
         <h3>Lampiran lain</h3>
         <div class="drop" data-target="lampiran">
-          <input type="file" accept="application/pdf,image/*" multiple>
-          <span>Invoice, kuitansi, dll.</span>
+          <input type="file" accept="application/pdf,image/*" multiple aria-label="Unggah lampiran lain">
+          <svg class="ic" width="30" height="30" aria-hidden="true"><use href="#i-upload"/></svg><span class="drop-text"><span class="t-first"><span class="t-mouse">Tarik file ke sini atau <u>pilih file</u></span><span class="t-touch">Ketuk untuk memilih file</span></span><span class="t-more">Tambah file lagi</span><span class="t-over">Lepaskan di sini</span><small>Invoice, kuitansi, dan lainnya.</small></span>
         </div>
         <ul class="filelist" id="list-lampiran"></ul>
       </div>
@@ -232,7 +233,11 @@
       <button id="btnWord" class="b-word"><svg class="ic" width="17" height="17" aria-hidden="true"><use href="#i-doc"/></svg>Generate Word</button>
       <button id="btnGenerate" class="primary"><svg class="ic" width="17" height="17" aria-hidden="true"><use href="#i-download"/></svg>Generate PDF</button>
     </div>
-    <div id="progress" class="muted"></div>
+    <div id="progress" class="progress hidden">
+      <div class="pg-text"><span id="pgLabel"></span><b id="pgPct"></b></div>
+      <div class="pg-track" id="pgTrack" role="progressbar" aria-labelledby="pgLabel" aria-valuemin="0" aria-valuemax="100"><div id="pgBar"></div></div>
+    </div>
+    <div id="result" role="status"></div>
   </section>
 </main>
 
@@ -318,6 +323,6 @@
 
 <script src="lib/pdf-lib.min.js"></script>
 <script src="lib/zip.js?v=823fa010"></script>
-<script src="app.js?v=c9ab2fb7"></script>
+<script src="app.js?v=5f979f21"></script>
 </body>
 </html>
