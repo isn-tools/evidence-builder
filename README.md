@@ -27,7 +27,7 @@ Gunakan Google Chrome atau Microsoft Edge versi terbaru. Tidak perlu login dan t
    - Tanggal & jam watermark terisi otomatis dan bisa diubah per foto.
    - **Jam tidak boleh sama pada tanggal yang sama.** Foto yang bentrok ditandai merah; klik **Perbaiki otomatis** untuk membereskannya.
    - Langkah yang sudah lengkap ditandai ✓ di menu atas.
-5. **Lampiran & Generate:** upload Daftar Hadir / lampiran lain (opsional), lalu klik **Generate PDF** atau **Generate Word**.
+5. **Lampiran & Generate:** upload Daftar Hadir / lampiran lain (opsional), klik **Pratinjau** untuk memeriksa hasilnya, lalu **Generate PDF** atau **Generate Word**.
    - **Word (.docx)** cocok kalau dokumen masih perlu dikoreksi: tabel ringkasan budget bisa diedit langsung, foto bisa dihapus/dipindah.
      Halaman Nota Dinas, Plan Budget, dan Daftar Hadir masuk sebagai gambar.
 

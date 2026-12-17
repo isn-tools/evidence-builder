@@ -986,30 +986,93 @@
     });
   }
 
-  async function generate() {
-    if (!(await checkBeforeGenerate())) return;
-    const btn = $('#btnGenerate'); btn.disabled = true;
-    const prog = (t) => { $('#progress').textContent = t; };
-    try {
-      const out = await PDFLib.PDFDocument.create();
-      out.setTitle(S.meta.title || 'Evidence'); out.setCreator('Evidence Builder');
-      prog('Menggabungkan Nota Dinas…'); await appendFiles(out, S.files.notaDinas);
-      if (S.includeBudget) { prog('Menggabungkan Plan Budget…'); await appendFiles(out, S.files.budget); }
-      if (S.includeBudgetSummary && S.budgetItems.length) { prog('Membuat ringkasan budget…'); await buildBudgetSummary(out); }
-      await buildEvidence(out, prog);
-      prog('Menggabungkan lampiran…');
-      await appendFiles(out, S.files.daftarHadir);
-      await appendFiles(out, S.files.lampiran);
-      prog('Menyimpan PDF…');
-      const bytes = await out.save();
-      const name = (S.meta.title || 'Evidence').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.pdf';
-      download(new Blob([bytes], { type: 'application/pdf' }), name);
-      prog(`Selesai: ${name} (${(bytes.length / 1048576).toFixed(1)} MB, ${out.getPageCount()} halaman)`);
-      markGenerated(); toast('Dokumen PDF selesai dibuat.');
-    } catch (e) {
-      console.error(e); prog(''); toast('Gagal membuat PDF: ' + e.message, { error: true });
-    } finally { btn.disabled = false; }
+  // Susun PDF lengkap; sections = halaman awal tiap bagian (dipakai pratinjau)
+  async function buildPdf(prog) {
+    const out = await PDFLib.PDFDocument.create(), sections = [];
+    out.setTitle(S.meta.title || 'Evidence'); out.setCreator('Evidence Builder');
+    const part = async (label, msg, fn) => {
+      prog(msg);
+      const from = out.getPageCount(); await fn();
+      if (out.getPageCount() > from) sections.push({ label, page: from });
+    };
+    await part('Nota Dinas', 'Menggabungkan Nota Dinas…', () => appendFiles(out, S.files.notaDinas));
+    if (S.includeBudget) await part('Plan Budget', 'Menggabungkan Plan Budget…', () => appendFiles(out, S.files.budget));
+    if (S.includeBudgetSummary && S.budgetItems.length) await part('Ringkasan Budget', 'Membuat ringkasan budget…', () => buildBudgetSummary(out));
+    await part('Foto Evidence', 'Menyusun foto evidence…', () => buildEvidence(out, prog));
+    await part('Daftar Hadir', 'Menggabungkan lampiran…', () => appendFiles(out, S.files.daftarHadir));
+    await part('Lampiran', 'Menggabungkan lampiran…', () => appendFiles(out, S.files.lampiran));
+    prog('Menyimpan PDF…');
+    const bytes = await out.save();
+    const name = (S.meta.title || 'Evidence').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.pdf';
+    return { bytes, name, pages: out.getPageCount(), sections, size: (bytes.length / 1048576).toFixed(1) + ' MB' };
   }
+  function savePdf(r) {
+    download(new Blob([r.bytes], { type: 'application/pdf' }), r.name);
+    $('#progress').textContent = `Selesai: ${r.name} (${r.size}, ${r.pages} halaman)`;
+    markGenerated(); toast('Dokumen PDF selesai dibuat.');
+  }
+  async function withPdf(btn, use) {
+    if (!(await checkBeforeGenerate())) return;
+    btn.disabled = true;
+    const prog = (t) => { $('#progress').textContent = t; };
+    try { await use(await buildPdf(prog), prog); }
+    catch (e) { console.error(e); prog(''); toast('Gagal membuat PDF: ' + e.message, { error: true }); }
+    finally { btn.disabled = false; }
+  }
+  const generate = () => withPdf($('#btnGenerate'), savePdf);
+
+  // ---------- PRATINJAU ----------
+  const preview = () => withPdf($('#btnPreview'), async (r, prog) => {
+    prog('Menyiapkan pratinjau…');
+    await ensurePdfJs();
+    const doc = await window.pdfjsLib.getDocument({ data: r.bytes.slice() }).promise;
+    const box = $('#preview'), list = $('#pvPages'), jump = $('#pvJump'), heads = [];
+    let closed = false;
+    list.replaceChildren(); jump.replaceChildren();
+    for (let i = 1; i <= doc.numPages; i++) {
+      const vp = (await doc.getPage(i)).getViewport({ scale: 1 });
+      const num = document.createElement('div'); num.className = 'pv-num'; num.textContent = `Halaman ${i} dari ${doc.numPages}`;
+      const el = document.createElement('div'); el.className = 'pv-page'; el.dataset.n = i; el.style.aspectRatio = `${vp.width} / ${vp.height}`;
+      list.append(num, el); heads.push(num);
+    }
+    r.sections.forEach(s => {
+      const b = document.createElement('button'); b.textContent = s.label;
+      b.onclick = () => { list.scrollTop += heads[s.page].getBoundingClientRect().top - list.getBoundingClientRect().top - 10; };
+      jump.appendChild(b);
+    });
+    $('#pvInfo').textContent = `${r.pages} halaman, ${r.size}`;
+    prog('');
+    box.classList.remove('hidden'); document.body.classList.add('no-scroll'); list.scrollTop = 0; $('#pvClose').focus();
+
+    // hanya halaman di sekitar layar yang digambar, supaya dokumen panjang tetap ringan
+    const draw = async (el) => {
+      const page = await doc.getPage(+el.dataset.n), base = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: el.clientWidth * Math.min(2, Math.max(1.5, devicePixelRatio || 1)) / base.width });
+      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      if (el.dataset.near) el.replaceChildren(c);
+    };
+    const io = new IntersectionObserver(es => es.forEach(({ target: el, isIntersecting }) => {
+      if (isIntersecting) { el.dataset.near = '1'; if (!el.firstChild) draw(el).catch(e => { if (!closed) console.error(e); }); }
+      else { delete el.dataset.near; el.replaceChildren(); }
+    }), { root: list, rootMargin: '1200px 0px' });
+    const onKey = (e) => {
+      if (e.key === 'Escape') close();
+      if (e.key === 'Tab') { // fokus tetap di dalam pratinjau
+        const f = [...$$('button', box), list], i = f.indexOf(document.activeElement);
+        e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+      }
+    };
+    const close = () => {
+      closed = true; io.disconnect(); document.removeEventListener('keydown', onKey);
+      box.classList.add('hidden'); document.body.classList.remove('no-scroll');
+      list.replaceChildren(); doc.destroy(); $('#btnPreview').focus();
+    };
+    document.addEventListener('keydown', onKey);
+    $$('.pv-page', list).forEach(el => io.observe(el));
+    $('#pvClose').onclick = close;
+    $('#pvDownload').onclick = () => { close(); savePdf(r); };
+  });
   async function downloadZip() {
     const errs = renderValidation();
     if (errs.length) { const r = await ask({ title: 'Ada jam foto yang bentrok', text: 'Tetap download foto dengan jam seperti sekarang?', buttons: [{ label: 'Batal', value: null }, { label: 'Tetap download', value: 'go', kind: 'primary' }] }); if (!r) return; }
@@ -1366,6 +1429,7 @@
     $('#includeBudgetSummary').onchange = e => { S.includeBudgetSummary = e.target.checked; save(); };
     renderBudget();
     $('#btnGenerate').onclick = generate;
+    $('#btnPreview').onclick = preview;
     $('#btnWord').onclick = generateWord;
     $('#btnZip').onclick = downloadZip;
     $('#btnReset').onclick = resetAll;

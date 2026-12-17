@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/icon-180.png">
-<link rel="stylesheet" href="style.css?v=df19998f">
+<link rel="stylesheet" href="style.css?v=98e34157">
 </head>
 <body>
 <svg class="sprite" width="0" height="0" aria-hidden="true">
@@ -223,6 +223,7 @@
     <div class="actions">
       <button data-next="4" class="ghost">← Kembali</button>
       <button id="btnZip" class="ghost">Download foto ber-watermark (.zip)</button>
+      <button id="btnPreview">Pratinjau</button>
       <button id="btnWord" class="word">Generate Word</button>
       <button id="btnGenerate" class="primary">Generate PDF</button>
     </div>
@@ -287,6 +288,15 @@
   </div>
 </template>
 
+<div class="preview hidden" id="preview" role="dialog" aria-modal="true" aria-labelledby="pvTitle">
+  <div class="pv-bar">
+    <div class="pv-info"><h2 id="pvTitle">Pratinjau dokumen</h2><span id="pvInfo"></span></div>
+    <button id="pvClose">Tutup</button>
+    <button id="pvDownload" class="primary">Unduh PDF</button>
+  </div>
+  <div class="pv-jump" id="pvJump" aria-label="Lompat ke bagian"></div>
+  <div class="pv-pages" id="pvPages" tabindex="0" aria-label="Halaman dokumen"></div>
+</div>
 <div class="modal-back hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
   <div class="modal">
     <h3 id="modalTitle"></h3>
@@ -303,6 +313,6 @@
 
 <script src="lib/pdf-lib.min.js"></script>
 <script src="lib/zip.js?v=823fa010"></script>
-<script src="app.js?v=71a55081"></script>
+<script src="app.js?v=548fe227"></script>
 </body>
 </html>
