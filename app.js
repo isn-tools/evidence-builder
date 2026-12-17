@@ -71,13 +71,21 @@
     });
   }
   let saveTimer = null;
+  // Centang hanya muncul kalau simpan otomatis benar-benar berhasil.
+  const SAVED = ['Tersimpan otomatis', 'ok'];
+  let lastSave = SAVED;
+  function setStatus(text, kind = '') {
+    const el = $('#saveStatus');
+    el.className = `muted ${kind}`.trim(); el.lastElementChild.textContent = text;
+  }
   function save() {
     clearTimeout(saveTimer);
-    $('#saveStatus').textContent = 'Menyimpan…';
+    setStatus('Menyimpan…');
     saveTimer = setTimeout(async () => {
       updateSteps();
-      try { await idb('readwrite', s => s.put(S, 'state')); $('#saveStatus').textContent = 'Tersimpan otomatis'; }
-      catch (e) { console.error(e); $('#saveStatus').textContent = 'Gagal menyimpan (penyimpanan browser penuh?)'; }
+      try { await idb('readwrite', s => s.put(S, 'state')); lastSave = SAVED; }
+      catch (e) { console.error(e); lastSave = ['Gagal menyimpan (penyimpanan browser penuh?)', 'fail']; }
+      setStatus(...lastSave);
     }, 400);
   }
 
@@ -1350,7 +1358,7 @@
       if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = await pack(v[k]); return o; }
       return v;
     }
-    $('#saveStatus').textContent = 'Menyiapkan file proyek…';
+    setStatus('Menyiapkan file proyek…');
     try {
       const json = await pack(S);
       const zip = MiniZip.makeZip([{ name: 'project.json', data: enc.encode(JSON.stringify({ app: 'evidence-builder', version: 1, savedAt: new Date().toISOString(), state: json })) }, ...files]);
@@ -1359,7 +1367,7 @@
       toast(`File proyek disimpan: ${name} (${(zip.size / 1048576).toFixed(1)} MB)`);
       return true;
     } catch (e) { console.error(e); toast('Gagal menyimpan file proyek: ' + e.message, { error: true }); return false; }
-    finally { $('#saveStatus').textContent = 'Tersimpan otomatis'; }
+    finally { setStatus(...lastSave); }
   }
   const hasWork = () => !!(S.meta.title || countPhotos() || S.inbox.length || S.budgetItems.length || Object.values(S.files).some(a => a.length));
   async function openProject(file) {
@@ -1410,7 +1418,7 @@
   // ---------- INIT ----------
   async function init() {
     try { S = await idb('readonly', s => s.get('state')); } catch (e) { console.error(e); }
-    if (!S) S = freshState();
+    if (S) setStatus(...SAVED); else S = freshState();
     S = Object.assign(freshState(), S);
     syncDays();
     bindMeta(); wireMeta(); wireFileDrops(); wireTray(); wireLightbox();

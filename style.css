@@ -11,10 +11,18 @@ body { margin: 0; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: var(
 .topbar { display: flex; justify-content: space-between; align-items: center; padding: 14px 28px; color: #fff; background: var(--accent); }
 .topbar h1 { margin: 0; font-size: 19px; }
 .sub { margin: 2px 0 0; color: rgba(255,255,255,.8); font-size: 13px; }
-.topbar-actions { display: flex; gap: 12px; align-items: center; }
+.topbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 12px; align-items: center; }
 .topbar #saveStatus { color: rgba(255,255,255,.9); font-size: 12px; }
 .topbar button.ghost { color: #fff; border-color: rgba(255,255,255,.45); }
 .topbar button.ghost:hover { background: rgba(255,255,255,.12); }
+.topbar #saveStatus .ic { display: none; width: 15px; height: 15px; margin-right: 5px; vertical-align: -3px; }
+.topbar #saveStatus.ok .ic { display: inline-block; }
+.topbar #saveStatus.fail { color: #fde68a; font-weight: 600; }
+.topbar :focus-visible { outline-color: #fff; }
+.topbar .ghost { white-space: nowrap; }
+.topbar .ghost .ic { margin-right: 5px; }
+.topbar #btnReset { margin-left: 10px; border-color: transparent; }
+.topbar #btnReset:hover, .topbar #btnReset:focus-visible { background: #b91c1c; border-color: #b91c1c; }
 .muted { color: var(--muted); }
 
 /* ---------- logo & ikon ---------- */
@@ -276,6 +284,11 @@ label.btn { display: inline-flex; flex-direction: row; align-items: center; font
   .steps .ic { display: none; }
   .grid2 { grid-template-columns: minmax(0, 1fr); }
   .topbar { flex-wrap: wrap; gap: 10px; }
+  .topbar-actions { gap: 8px; justify-content: flex-start; }
+  .topbar #saveStatus { flex: 1 1 50%; min-width: 0; }
+  .topbar .topbar-actions .ghost { padding: 7px 10px; font-size: 13px; }
+  .topbar #btnReset { margin-left: 0; }
+  .topbar-actions .ghost:not(#btnReset) { order: 1; }
   .cat-time { display: none; }
   .cat-head { flex-wrap: nowrap; }
   .cat-toggle { min-width: 0; text-align: left; }
